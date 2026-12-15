@@ -1015,7 +1015,9 @@ const MemoController = {
       }
 
       memo.updatedAt = nowIso;
-      if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+      const memoPushPromise = window.DBManager
+        ? DBManager.saveItem('mava_catalog_emerald_memos', memo, { awaitCloud: true })
+        : Promise.resolve(true);
 
       DBManager.addLog(
         'EDIT', memo.id, `Memo ${memo.memoNumber}`,
@@ -1033,6 +1035,7 @@ const MemoController = {
         UI.showToast(`Memo ${memo.memoNumber} updated successfully.`);
         App.refreshAllDisplays();
         await DBManager.saveVault();
+        await memoPushPromise;
       } catch (err) {
         UI.showToast(err.message, true);
       }
@@ -1083,8 +1086,9 @@ const MemoController = {
     };
 
     if (!DBManager.database.memos) DBManager.database.memos = [];
+    let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      DBManager.saveItem('mava_catalog_emerald_memos', memo);
+      memoPushPromise = DBManager.saveItem('mava_catalog_emerald_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.memos.push(memo);
     }
@@ -1105,6 +1109,7 @@ const MemoController = {
       UI.showToast(`Memo ${memoNumber} issued to ${brokerName} — ${totalCarats.toFixed(2)} cts`);
       App.refreshAllDisplays();
       await DBManager.saveVault();
+      await memoPushPromise;
     } catch (err) {
       UI.showToast(err.message, true);
     }

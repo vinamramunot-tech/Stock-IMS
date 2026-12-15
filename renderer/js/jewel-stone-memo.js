@@ -640,8 +640,9 @@ const JewelStoneMemoController = {
     };
 
     if (!DBManager.database.jewelStoneMemos) DBManager.database.jewelStoneMemos = [];
+    let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      DBManager.saveItem('mava_catalog_jewel_stone_memos', memo);
+      memoPushPromise = DBManager.saveItem('mava_catalog_jewel_stone_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.jewelStoneMemos.push(memo);
     }
@@ -659,6 +660,7 @@ const JewelStoneMemoController = {
       UI.showToast(`Jewel Stone Memo ${memoNumber} issued to ${manufacturerName}`);
       App.refreshAllDisplays();
       await DBManager.saveVault();
+      await memoPushPromise;
     } catch (err) {
       UI.showToast(err.message, true);
     }

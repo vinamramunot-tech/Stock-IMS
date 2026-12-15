@@ -564,9 +564,9 @@ const Startup = {
           window.BackupManager.checkAndRunDailyBackup().catch(e => console.warn("Startup backup check:", e));
         }
 
-        // Background Cloud Sync pull on startup (high-speed delta sync by default, full sync if first launch)
+        // Background Cloud Sync pull on startup: fast delta sync for large catalogs + full reconciliation for lightweight memos
         if (window.CloudSync && typeof window.CloudSync.syncAll === 'function' && window.CloudSync.isEnabled()) {
-          window.CloudSync.syncAll(window.DBManager.database).then((res) => {
+          window.CloudSync.syncAll(window.DBManager.database, { reconcileMemos: true }).then((res) => {
             if (res && res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
               window.App.refreshAllDisplays();
             }
@@ -584,7 +584,7 @@ const Startup = {
             window.App.refreshAllDisplays();
           }
           if (window.CloudSync && typeof window.CloudSync.syncAll === 'function' && window.CloudSync.isEnabled()) {
-            window.CloudSync.syncAll(window.DBManager.database).then((res) => {
+            window.CloudSync.syncAll(window.DBManager.database, { reconcileMemos: true }).then((res) => {
               if (res && res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
                 window.App.refreshAllDisplays();
               }

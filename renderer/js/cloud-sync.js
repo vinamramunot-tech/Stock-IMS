@@ -33,6 +33,9 @@
     lastError: null,
     syncInProgress: false,
     _syncPending: false,
+    _syncPendingForceFull: false,
+    _syncPendingReconcileMemos: false,
+    _queuedSyncOptions: {},
     _syncTimeout: null,
     _listeners: [],
     _syncedDocVersions: new Map(),
@@ -43,6 +46,7 @@
     STORAGE_KEY_TOMBSTONES: 'mava_offline_tombstones',
     STORAGE_KEY_SNAPSHOTS: 'mava_sync_snapshots',
     STORAGE_KEY_LAST_SYNC: 'mava_last_sync_timestamp',
+    STORAGE_KEY_LAST_FULL_SYNC: 'mava_last_full_sync_timestamp',
 
     _isAppBooting() {
       return Boolean(typeof window !== 'undefined' && window.DBManager && window.DBManager._isBooting);
@@ -54,6 +58,10 @@
     init(customConfig = {}) {
       this._batchWriteForbidden = false;
       this._syncCount = 0;
+      this._syncPending = false;
+      this._syncPendingForceFull = false;
+      this._syncPendingReconcileMemos = false;
+      this._queuedSyncOptions = {};
       this._syncedDocVersions = new Map();
       this._snapshotCache = null;
       this._lastUserActivity = Date.now();
@@ -64,6 +72,10 @@
           const savedLastSync = localStorage.getItem(this.STORAGE_KEY_LAST_SYNC);
           if (savedLastSync && !isNaN(new Date(savedLastSync).getTime())) {
             this.lastSyncTime = savedLastSync;
+          }
+          const savedLastFull = localStorage.getItem(this.STORAGE_KEY_LAST_FULL_SYNC);
+          if (savedLastFull && !isNaN(new Date(savedLastFull).getTime())) {
+            this.lastFullSyncTime = savedLastFull;
           }
         }
       } catch (_) {}
@@ -153,6 +165,46 @@
      * Convert standard JavaScript object/primitives to Firestore Value format
      */
     MAX_DOC_SIZE_BYTES: 1048576, // 1 MiB Firestore document limit
+
+    /**
+     * Strip duplicate inline base64 data URI images embedded inside memo/sale
+     * documents before writing to Firestore or queuing in localStorage.
+     * Memo & sale UI views resolve photos live from the catalog item via itemId/sku,
+     * so omitting duplicate base64 blobs keeps memos tiny (<10 KB) and prevents
+     * hitting Firestore's 1 MiB document size limit or localStorage quota.
+     */
+    _sanitizeDocForFirestore(collectionName, dataObj) {
+      if (!dataObj || typeof dataObj !== 'object') return dataObj;
+      const col = String(collectionName || '');
+      const isMemoOrSale = col.endsWith('_jewelry_memos') ||
+        col.endsWith('_emerald_memos') ||
+        col.endsWith('_jewel_stone_memos') ||
+        col.endsWith('_jewelry_sales');
+      if (!isMemoOrSale) return dataObj;
+
+      let cloned = null;
+      if (Array.isArray(dataObj.items)) {
+        let itemsModified = false;
+        const cleanItems = dataObj.items.map(it => {
+          if (it && typeof it === 'object' && typeof it.image === 'string' && it.image.startsWith('data:')) {
+            itemsModified = true;
+            return { ...it, image: null };
+          }
+          return it;
+        });
+        if (itemsModified) {
+          cloned = { ...dataObj, items: cleanItems };
+        }
+      }
+
+      if (dataObj.itemSnapshot && typeof dataObj.itemSnapshot === 'object' &&
+          typeof dataObj.itemSnapshot.image === 'string' && dataObj.itemSnapshot.image.startsWith('data:')) {
+        cloned = cloned || { ...dataObj };
+        cloned.itemSnapshot = { ...dataObj.itemSnapshot, image: null };
+      }
+
+      return cloned || dataObj;
+    },
 
     /**
      * Estimate UTF-8 byte size of an object when serialized
@@ -653,7 +705,8 @@
           if (op.op === 'delete') {
             return { delete: docPath };
           }
-          const docPayload = this.objectToFirestoreDocument(op.data || {});
+          const safeData = this._sanitizeDocForFirestore(op.collection, op.data || {});
+          const docPayload = this.objectToFirestoreDocument(safeData);
           return {
             update: {
               name: docPath,
@@ -677,6 +730,13 @@
             const fallbackCount = await executeChunkConcurrently(remainingOps);
             totalCommitted += fallbackCount;
             break;
+          }
+          if (res.status === 400) {
+            // A single oversized or malformed document must not block valid memos/items in the same batch.
+            // Isolate writes per-document for this chunk.
+            const fallbackCount = await executeChunkConcurrently(chunk);
+            totalCommitted += fallbackCount;
+            continue;
           }
           const errText = await res.text();
           throw new Error(`Firestore batchWrite failed (${res.status}): ${errText}`);
@@ -813,11 +873,12 @@
     enqueueMutation(collection, id, data = null, op = 'set') {
       const queue = this.getPendingQueue();
       const existingIdx = queue.findIndex(q => q.collection === collection && String(q.id) === String(id));
+      const safeData = (op === 'delete' || !data) ? data : this._sanitizeDocForFirestore(collection, data);
       const entry = {
         collection,
         id: String(id),
         op,
-        data,
+        data: safeData,
         queuedAt: new Date().toISOString()
       };
 
@@ -952,15 +1013,16 @@
           dataObj.updatedAt = new Date().toISOString();
         }
 
-        // Prepare payload: filter by fieldPaths if specified
-        let payloadSource = dataObj;
+        // Prepare payload: filter by fieldPaths if specified & strip duplicate inline base64 blobs from memo/sale docs
+        let payloadSource = this._sanitizeDocForFirestore(collectionName, dataObj);
         if (Array.isArray(options.fieldPaths) && options.fieldPaths.length > 0) {
-          payloadSource = {};
+          const filtered = {};
           for (const fp of options.fieldPaths) {
-            if (dataObj && dataObj[fp] !== undefined) {
-              payloadSource[fp] = dataObj[fp];
+            if (payloadSource && payloadSource[fp] !== undefined) {
+              filtered[fp] = payloadSource[fp];
             }
           }
+          payloadSource = filtered;
         }
 
         const docPayload = this.objectToFirestoreDocument(payloadSource);
@@ -1566,6 +1628,8 @@
       }
       if (this.syncInProgress) {
         this._syncPending = true;
+        if (options.forceFull) this._syncPendingForceFull = true;
+        if (options.reconcileMemos) this._syncPendingReconcileMemos = true;
         return { success: false, reason: 'Sync already in progress' };
       }
 
@@ -1748,12 +1812,19 @@
         // 3. Sync inventory collections in parallel chunks for maximum launch & active throughput
         let failedCount = 0;
         let lastErr = null;
+        const memoCollections = new Set([
+          `${prefix}_emerald_memos`,
+          `${prefix}_jewelry_memos`,
+          `${prefix}_jewel_stone_memos`
+        ]);
 
         const syncSingleCollection = async (col) => {
           if (!Array.isArray(localDb[col.key])) {
             localDb[col.key] = [];
           }
           const localList = localDb[col.key];
+          const isMemoCol = memoCollections.has(col.name);
+          const useDeltaForCol = isDelta && !(options.reconcileMemos && isMemoCol);
 
           const colDeletedIds = new Set();
           for (const k of knownDeletions) {
@@ -1762,7 +1833,7 @@
             }
           }
 
-          if (isDelta) {
+          if (useDeltaForCol) {
             // Delta path: Fetch remote documents modified since last sync.
             // Widen clock-skew buffer to 5 min so edits from other devices are never missed.
             try {
@@ -1834,7 +1905,10 @@
                 if (forceUploadIds.has(rId)) return true;
 
                 const itemTime = new Date(item.updatedAt || item.createdAt || 0).getTime();
-                if (itemTime <= lastSyncMs) return false;
+                // For memo collections, also catch any local memo that was never confirmed in cloud
+                // (no snapshot recorded yet), even if lastSyncTime raced past its original updatedAt.
+                const neverSyncedMemo = isMemoCol && !this.getDocSnapshot(rId, col.name);
+                if (!neverSyncedMemo && itemTime <= lastSyncMs) return false;
 
                 // Deduplication: Avoid re-uploading an item version already directly synced
                 if (this.isAlreadySynced(col.name, rId, item.updatedAt)) {
@@ -1844,8 +1918,12 @@
               });
 
               if (localDeltaUploads.length > 0) {
+                const uploadNowIso = new Date().toISOString();
                 const uploadOps = localDeltaUploads.map(item => {
-                  if (!item.updatedAt) item.updatedAt = new Date().toISOString();
+                  const prevMs = new Date(item.updatedAt || 0).getTime();
+                  if (!item.updatedAt || (isMemoCol && prevMs <= lastSyncMs)) {
+                    item.updatedAt = uploadNowIso;
+                  }
                   return {
                     collection: col.name,
                     id: String(item[col.idKey]),
@@ -1874,10 +1952,14 @@
                   anyUpdates = true;
                 }
                 if (itemsToUpload.length > 0) {
+                  const uploadNowIso = new Date().toISOString();
                   const uploadOps = itemsToUpload
                     .filter(item => item && item[col.idKey] && !colDeletedIds.has(String(item[col.idKey])))
                     .map(item => {
-                      if (!item.updatedAt) item.updatedAt = new Date().toISOString();
+                      const prevMs = new Date(item.updatedAt || 0).getTime();
+                      if (!item.updatedAt || (isMemoCol && prevMs < Date.now() - 60000)) {
+                        item.updatedAt = uploadNowIso;
+                      }
                       return {
                         collection: col.name,
                         id: String(item[col.idKey]),
@@ -1914,10 +1996,16 @@
             }
 
             if (itemsToUpload.length > 0) {
+              const uploadNowIso = new Date().toISOString();
               const uploadOps = itemsToUpload
                 .filter(item => item && item[col.idKey] && !colDeletedIds.has(String(item[col.idKey])))
                 .map(item => {
-                  if (!item.updatedAt) item.updatedAt = new Date().toISOString();
+                  const prevMs = new Date(item.updatedAt || 0).getTime();
+                  // Bump stale updatedAt on previously unsynced memos so other devices'
+                  // delta queries (updatedAt > lastSyncTime - 5m) pick them up immediately.
+                  if (!item.updatedAt || (isMemoCol && prevMs < Date.now() - 60000)) {
+                    item.updatedAt = uploadNowIso;
+                  }
                   return {
                     collection: col.name,
                     id: String(item[col.idKey]),
@@ -1953,9 +2041,15 @@
         const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.lastSyncLatencyMs = Math.max(1, Math.round(endTime - startTime));
         this.lastSyncTime = syncStartTime;
+        if (!isDelta) {
+          this.lastFullSyncTime = syncStartTime;
+        }
         try {
           if (typeof localStorage !== 'undefined') {
             localStorage.setItem(this.STORAGE_KEY_LAST_SYNC, this.lastSyncTime);
+            if (!isDelta) {
+              localStorage.setItem(this.STORAGE_KEY_LAST_FULL_SYNC, this.lastFullSyncTime);
+            }
           }
         } catch (_) {}
         this.updateStatus('online', `Sync complete (${this.lastSyncLatencyMs}ms)`);
@@ -1997,26 +2091,37 @@
       } finally {
         this.syncInProgress = false;
         if (this._syncPending) {
+          const nextOpts = {};
+          if (this._syncPendingForceFull) nextOpts.forceFull = true;
+          if (this._syncPendingReconcileMemos) nextOpts.reconcileMemos = true;
           this._syncPending = false;
-          this.queueSync(300);
+          this._syncPendingForceFull = false;
+          this._syncPendingReconcileMemos = false;
+          this.queueSync(300, nextOpts);
         }
       }
     },
 
     /**
-     * Non-blocking trigger to queue a background sync
+     * Non-blocking trigger to queue a background sync.
+     * Merges options so sticky flags (forceFull / reconcileMemos) are never downgraded.
      */
-    queueSync(delayMs = 400) {
+    queueSync(delayMs = 400, options = {}) {
       if (!this.isEnabled()) return;
+      if (!this._queuedSyncOptions) this._queuedSyncOptions = {};
+      if (options && options.forceFull) this._queuedSyncOptions.forceFull = true;
+      if (options && options.reconcileMemos) this._queuedSyncOptions.reconcileMemos = true;
       if (this._syncTimeout) clearTimeout(this._syncTimeout);
 
       this._syncTimeout = setTimeout(async () => {
         if (this._isAppBooting()) {
-          this.queueSync(Math.max(400, delayMs));
+          this.queueSync(Math.max(400, delayMs), this._queuedSyncOptions);
           return;
         }
+        const runOpts = { ...(this._queuedSyncOptions || {}) };
+        this._queuedSyncOptions = {};
         if (typeof window !== 'undefined' && window.DBManager && window.DBManager.database) {
-          await this.syncAll(window.DBManager.database);
+          await this.syncAll(window.DBManager.database, runOpts);
         }
       }, delayMs);
       if (this._syncTimeout && typeof this._syncTimeout.unref === 'function') {
@@ -2042,16 +2147,17 @@
           onActivity();
           if (this._isAppBooting()) return;
           if (this.isEnabled() && !this.syncInProgress) {
-            // Fix: Drain the offline write-ahead queue first so any memo saves that
-            // the iPhone queued while offline are flushed before the reconciliation read.
-            this.drainPendingQueue().then(() => this.queueSync(200)).catch(() => this.queueSync(200));
+            // Drain the offline write-ahead queue first, then reconcile memos + delta catalog
+            this.drainPendingQueue()
+              .then(() => this.queueSync(200, { reconcileMemos: true }))
+              .catch(() => this.queueSync(200, { reconcileMemos: true }));
           }
         });
         window.addEventListener('online', () => {
           onActivity();
           if (this._isAppBooting()) return;
           this.drainPendingQueue().then(() => {
-            this.queueSync(200);
+            this.queueSync(200, { reconcileMemos: true });
           });
         });
         if (typeof document !== 'undefined' && document.addEventListener) {
@@ -2060,8 +2166,10 @@
               onActivity();
               if (this._isAppBooting()) return;
               if (this.isEnabled() && !this.syncInProgress) {
-                // Fix: Also drain queue on tab/window becoming visible (covers browser-embedded view)
-                this.drainPendingQueue().then(() => this.queueSync(200)).catch(() => this.queueSync(200));
+                // Also drain queue and reconcile memos when returning to foreground on iOS/Web
+                this.drainPendingQueue()
+                  .then(() => this.queueSync(200, { reconcileMemos: true }))
+                  .catch(() => this.queueSync(200, { reconcileMemos: true }));
               }
             }
           });
@@ -2371,8 +2479,33 @@
       }
 
       if (changed) {
+        // Guard against :listen race: if a remote catalog item arrives marked Issued/On Memo
+        // before its companion jewelry memo document has landed on this device, do NOT let
+        // healJewelrySales prematurely revert it back to In Stock—pull memos immediately instead.
+        let awaitingRemoteMemo = false;
+        if (!isDelete && dataObj && String(collectionName || '').endsWith('_items') &&
+            (dataObj.status === 'Issued' || dataObj.status === 'On Memo')) {
+          const localMemos = Array.isArray(localDb.jewelryMemos) ? localDb.jewelryMemos : [];
+          const hasMatchingOpenMemo = localMemos.some(m => {
+            if (!m || m.status === 'closed') return false;
+            if (dataObj.activeMemoId && String(m.id) === String(dataObj.activeMemoId)) return true;
+            if (dataObj.issuedMemoNumber && m.memoNumber &&
+                String(m.memoNumber).trim().toUpperCase() === String(dataObj.issuedMemoNumber).trim().toUpperCase()) return true;
+            return Array.isArray(m.items) && m.items.some(mi =>
+              mi && mi.status === 'open' && (
+                (mi.itemId && String(mi.itemId) === String(docId)) ||
+                (mi.sku && dataObj.sku && String(mi.sku).trim().toLowerCase() === String(dataObj.sku).trim().toLowerCase())
+              )
+            );
+          });
+          if (!hasMatchingOpenMemo) {
+            awaitingRemoteMemo = true;
+            this.queueSync(150, { reconcileMemos: true });
+          }
+        }
+
         if (window.DBManager) {
-          if (typeof window.DBManager.healJewelrySales === 'function') {
+          if (!awaitingRemoteMemo && typeof window.DBManager.healJewelrySales === 'function') {
             try { window.DBManager.healJewelrySales(localDb); } catch (_) {}
           }
           if (typeof window.DBManager.resequenceJewelrySno === 'function') {

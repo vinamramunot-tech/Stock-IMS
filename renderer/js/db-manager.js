@@ -944,7 +944,7 @@ const DBManager = {
    * pushes a single lightweight document patch to Firestore (2KB vs 21MB),
    * and debounces the local file flush.
    */
-  async saveItem(collectionKey, item) {
+  async saveItem(collectionKey, item, options = {}) {
     if (!this.database || !item) return false;
     const { dbKey, firestoreCol } = this._resolveCollectionNames(collectionKey);
 
@@ -990,23 +990,29 @@ const DBManager = {
       (String(item.sku || '') === 'MG-100' || String(item.sku || '') === 'MG-200' || String(item.sku || '') === 'MG-300' || String(item.sku || '') === 'MG-01')
     );
 
+    let cloudPushPromise = null;
     const cloudSync = this._getCloudSync();
     if (cloudSync && cloudSync.isEnabled() && !isPhantomTestItem) {
       const opts = {};
       if (item._serverUpdateTime) {
         opts.precondition = { updateTime: item._serverUpdateTime };
       }
-      cloudSync.setDocument(firestoreCol, String(item.id), item, opts).then(res => {
+      cloudPushPromise = cloudSync.setDocument(firestoreCol, String(item.id), item, opts).then(res => {
         if (res && res._serverUpdateTime) {
           item._serverUpdateTime = res._serverUpdateTime;
         }
+        return res;
       }).catch(err => {
         console.warn(`Granular push ${firestoreCol}/${item.id} note:`, err.message);
+        return null;
       });
     }
 
     // Debounce the heavy full local disk write
     this.scheduleVaultFlush();
+    if (options && options.awaitCloud && cloudPushPromise) {
+      await cloudPushPromise;
+    }
     return true;
   },
 

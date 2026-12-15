@@ -1732,7 +1732,13 @@ const Catalog = {
               if (mi.sku !== savedItem.sku) { mi.sku = savedItem.sku; memoChanged = true; }
               if (mi.name !== savedItem.name) { mi.name = savedItem.name; memoChanged = true; }
               if (mi.category !== savedItem.category) { mi.category = savedItem.category; memoChanged = true; }
-              if (savedItem.image && mi.image !== savedItem.image) { mi.image = savedItem.image; memoChanged = true; }
+              const safeMemoImg = (typeof savedItem.image === 'string' && !savedItem.image.startsWith('data:'))
+                ? savedItem.image
+                : null;
+              if (mi.image !== safeMemoImg && (safeMemoImg !== null || (typeof mi.image === 'string' && mi.image.startsWith('data:')))) {
+                mi.image = safeMemoImg;
+                memoChanged = true;
+              }
             }
           }
           if (memoChanged) {

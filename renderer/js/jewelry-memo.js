@@ -12,6 +12,18 @@ const JewelryMemoController = {
   originalOpenItemIds: [],    // Item IDs that were open at the start of edit (for diffing)
 
   /**
+   * Returns a Firestore-safe lightweight image reference for memo items.
+   * Inline base64 data URIs are omitted because memo detail/PDF views resolve
+   * photos live from the catalog item via itemId/sku, preventing multi-item
+   * memos from exceeding Firestore's 1 MiB single-document limit.
+   */
+  _safeMemoItemImage(img) {
+    if (!img || typeof img !== 'string') return null;
+    if (img.startsWith('data:')) return null;
+    return img;
+  },
+
+  /**
    * Immediately push a jewelry memo to Firestore (or queue it offline).
    * Stamps updatedAt on the memo before pushing.
    * @param {object|null} memo - The memo object to push (null triggers delete path).
@@ -691,7 +703,7 @@ const JewelryMemoController = {
           sku: item.sku,
           name: item.name,
           category: item.category,
-          image: item.image || null,
+          image: this._safeMemoItemImage(item.image),
           mfgCost,
           sellingPrice: isNaN(customPrice) ? evalItem.sellingPrice : customPrice,
           status: 'open'
@@ -712,7 +724,8 @@ const JewelryMemoController = {
         DBManager.resequenceJewelrySno();
       }
 
-      // Update selling prices and issuedTo / issuedBroker on existing open items
+      // Update selling prices and issuedTo / issuedBroker on existing open items (cloud push deferred until memo is committed)
+      const updatedOpenMainItems = [];
       memo.items.filter(mi => mi.status === 'open').forEach(mi => {
         const matchedSel = this.selectedItems.find(i => i.id === mi.itemId || i.sku === mi.sku);
         if (matchedSel && matchedSel._memoSellingPrice !== undefined) {
@@ -724,7 +737,7 @@ const JewelryMemoController = {
           mainItem.issuedBroker = brokerName || '—';
           mainItem.activeMemoId = memo.id;
           mainItem.updatedAt = nowIso;
-          if (window.DBManager) DBManager.saveItem('mava_catalog_items', mainItem);
+          updatedOpenMainItems.push(mainItem);
         }
       });
 
@@ -747,17 +760,10 @@ const JewelryMemoController = {
       memo.notes = notes;
       memo.updatedAt = nowIso;
 
-      if (window.DBManager) {
-        DBManager.saveItem('mava_catalog_jewelry_memos', memo);
-        removedIds.forEach(id => {
-          const mainItem = DBManager.database.items.find(i => i.id === id);
-          if (mainItem) DBManager.saveItem('mava_catalog_items', mainItem);
-        });
-        addedItems.forEach(item => {
-          const mainItem = DBManager.database.items.find(i => i.id === item.id);
-          if (mainItem) DBManager.saveItem('mava_catalog_items', mainItem);
-        });
-      }
+      // Save & push the memo FIRST so remote devices (iOS) receive the memo before Issued item updates
+      const memoPushPromise = window.DBManager
+        ? DBManager.saveItem('mava_catalog_jewelry_memos', memo, { awaitCloud: true })
+        : Promise.resolve(true);
 
       DBManager.addLog(
         'EDIT', memo.id, `Jewelry Memo ${memo.memoNumber}`,
@@ -775,6 +781,32 @@ const JewelryMemoController = {
         UI.showToast(`Jewelry Memo ${memo.memoNumber} updated successfully.`);
         App.refreshAllDisplays();
         await DBManager.saveVault();
+        await memoPushPromise;
+        if (window.DBManager) {
+          const pushedItemIds = new Set();
+          const itemsToPush = [];
+          removedIds.forEach(id => {
+            const mainItem = DBManager.database.items.find(i => i.id === id);
+            if (mainItem && !pushedItemIds.has(mainItem.id)) {
+              pushedItemIds.add(mainItem.id);
+              itemsToPush.push(mainItem);
+            }
+          });
+          addedItems.forEach(item => {
+            const mainItem = DBManager.database.items.find(i => i.id === item.id);
+            if (mainItem && !pushedItemIds.has(mainItem.id)) {
+              pushedItemIds.add(mainItem.id);
+              itemsToPush.push(mainItem);
+            }
+          });
+          updatedOpenMainItems.forEach(mainItem => {
+            if (mainItem && !pushedItemIds.has(mainItem.id)) {
+              pushedItemIds.add(mainItem.id);
+              itemsToPush.push(mainItem);
+            }
+          });
+          await Promise.all(itemsToPush.map(mi => DBManager.saveItem('mava_catalog_items', mi, { awaitCloud: true })));
+        }
       } catch (err) {
         UI.showToast(err.message, true);
       }
@@ -833,7 +865,7 @@ const JewelryMemoController = {
         sku: item.sku,
         name: item.name,
         category: item.category,
-        image: item.image || null,
+        image: this._safeMemoItemImage(item.image),
         mfgCost,
         sellingPrice: isNaN(customPrice) ? evalItem.sellingPrice : customPrice,
         status: 'open' // open | returned | sold
@@ -858,7 +890,8 @@ const JewelryMemoController = {
       totalValue
     };
 
-    // Update statuses of jewelry pieces to 'Issued'
+    // Update statuses of jewelry pieces to 'Issued' in memory immediately so UI & local vault stay consistent
+    const issuedMainItems = [];
     this.selectedItems.forEach(sel => {
       const item = DBManager.database.items.find(i => i.id === sel.id);
       if (item) {
@@ -869,13 +902,15 @@ const JewelryMemoController = {
         item.activeMemoId = memo.id;
         item.statusChangedAt = createdNow;
         item.updatedAt = createdNow;
-        if (window.DBManager) DBManager.saveItem('mava_catalog_items', item);
+        issuedMainItems.push(item);
       }
     });
 
+    // Save & push the memo to Firestore FIRST so iOS never receives Issued items before their memo exists
     if (!DBManager.database.jewelryMemos) DBManager.database.jewelryMemos = [];
+    let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+      memoPushPromise = DBManager.saveItem('mava_catalog_jewelry_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.jewelryMemos.push(memo);
     }
@@ -893,6 +928,12 @@ const JewelryMemoController = {
       UI.showToast(`Jewelry Memo ${memoNumber} successfully issued to ${personName}`);
       App.refreshAllDisplays();
       await DBManager.saveVault();
+      await memoPushPromise;
+      if (window.DBManager && issuedMainItems.length > 0) {
+        await Promise.all(issuedMainItems.map(item =>
+          DBManager.saveItem('mava_catalog_items', item, { awaitCloud: true })
+        ));
+      }
     } catch (err) {
       UI.showToast(err.message, true);
     }
