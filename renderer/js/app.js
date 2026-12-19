@@ -1793,7 +1793,8 @@ const App = {
 
     const dbPathText = document.getElementById('launcher-db-path-text');
     if (dbPathText) {
-      dbPathText.textContent = 'Synchronized (your-firebase-project)';
+      const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+      dbPathText.textContent = `Synchronized (${activeProject})`;
     }
 
     // Default highlighter to first suite (Jewelry Suite) on launcher open

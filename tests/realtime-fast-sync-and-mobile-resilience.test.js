@@ -370,4 +370,42 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     // iOS Capacitor writeVault defers/throttles heavy Filesystem.writeFile mirror off the hot path
     assert.match(tauriShimJs, /MIRROR_THROTTLE_MS/, 'iOS Capacitor writeVault throttles encrypted Filesystem mirror');
   });
+
+  await t.test('8. Dynamic CloudSync.saveConfig resets cursors on project/prefix change & memo controllers honor custom prefix', () => {
+    CloudSync.lastSyncTime = '2026-12-19T12:00:00.000Z';
+    CloudSync.setCollectionSyncTime('jewel_catalog_items', '2026-12-19T12:00:00.000Z');
+
+    let configEventFired = false;
+    const prevWindow = global.window;
+    global.window = {
+      dispatchEvent: (evt) => {
+        if (evt && evt.type === 'jv:cloud-config-changed') configEventFired = true;
+      }
+    };
+
+    try {
+      CloudSync.saveConfig({
+        projectId: 'my-live-store-prod',
+        apiKey: 'AIzaSyLiveTest',
+        collectionPrefix: 'custom_store'
+      });
+
+      assert.equal(CloudSync.lastSyncTime, null, 'Switching project/prefix resets global lastSyncTime for clean initial pull');
+      assert.deepEqual(CloudSync._collectionSyncTimes, {}, 'Switching project/prefix clears per-collection sync cursors');
+      assert.equal(configEventFired, true, 'Dispatches jv:cloud-config-changed to refresh UI labels live');
+
+      const jmJs = fs.readFileSync(path.join(__dirname, '../renderer/js/jewelry-memo.js'), 'utf8');
+      const memoJs = fs.readFileSync(path.join(__dirname, '../renderer/js/memo.js'), 'utf8');
+      const jsmJs = fs.readFileSync(path.join(__dirname, '../renderer/js/jewel-stone-memo.js'), 'utf8');
+      const settingsJs = fs.readFileSync(path.join(__dirname, '../renderer/js/settings.js'), 'utf8');
+
+      assert.doesNotMatch(jmJs, /listDocuments\(['"]jewel_catalog_jewelry_memos['"]\)/, 'jewelry-memo.js uses dynamic collectionPrefix');
+      assert.doesNotMatch(memoJs, /const col = ['"]jewel_catalog_emerald_memos['"]/, 'memo.js uses dynamic collectionPrefix');
+      assert.doesNotMatch(jsmJs, /const col = ['"]jewel_catalog_jewel_stone_memos['"]/, 'jewel-stone-memo.js uses dynamic collectionPrefix');
+      assert.match(settingsJs, /refreshCloudProjectDisplay/, 'settings.js refreshes project ID labels live after saving config');
+    } finally {
+      CloudSync.stopRealtimeListener();
+      if (prevWindow === undefined) delete global.window; else global.window = prevWindow;
+    }
+  });
 });

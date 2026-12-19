@@ -323,17 +323,49 @@ const Settings = {
         const inputPrefix = document.getElementById('cloud-config-prefix');
         const chkEnabled = document.getElementById('cloud-config-enabled');
 
+        const nextProject = inputProj ? inputProj.value.trim() : 'your-firebase-project';
+        const nextKey = inputKey ? inputKey.value.trim() : '';
+        const nextBucket = inputBucket ? inputBucket.value.trim() : (nextProject ? `${nextProject}.firebasestorage.app` : 'your-firebase-project.firebasestorage.app');
+        const nextPrefix = (inputPrefix && inputPrefix.value.trim()) ? inputPrefix.value.trim() : 'jewel_catalog';
+        const nextEnabled = chkEnabled ? chkEnabled.checked : true;
+
         window.CloudSync.saveConfig({
-          projectId: inputProj ? inputProj.value.trim() : 'your-firebase-project',
-          apiKey: inputKey ? inputKey.value.trim() : '',
-          storageBucket: inputBucket ? inputBucket.value.trim() : 'your-firebase-project.firebasestorage.app',
-          collectionPrefix: inputPrefix ? inputPrefix.value.trim() : 'jewel_catalog',
-          enabled: chkEnabled ? chkEnabled.checked : true
+          projectId: nextProject,
+          apiKey: nextKey,
+          storageBucket: nextBucket,
+          collectionPrefix: nextPrefix,
+          enabled: nextEnabled
         });
 
+        this.refreshCloudProjectDisplay();
         UI.closeModal('modal-cloud-sync-config');
-        UI.showToast("Cloud synchronization configuration saved!");
+
+        if (nextEnabled && nextProject && nextProject !== 'your-firebase-project') {
+          UI.showToast(`Cloud config saved (${nextProject}) — connecting & syncing now...`);
+          window.CloudSync.syncAll(DBManager.database, { forceFull: true }).then((res) => {
+            if (res && res.success) {
+              UI.showToast(`Connected & synced with ${nextProject}!`);
+              if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+                window.App.refreshAllDisplays();
+              }
+            } else if (res && res.partial) {
+              if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+                window.App.refreshAllDisplays();
+              }
+              UI.showToast('Partial sync: retrying remaining collections...', true);
+            } else if (res && res.error) {
+              UI.showToast(`Sync note: ${res.error}`, true);
+            }
+          }).catch(() => {});
+        } else {
+          UI.showToast("Cloud synchronization configuration saved!");
+        }
       });
+    }
+
+    this.refreshCloudProjectDisplay();
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('jv:cloud-config-changed', () => this.refreshCloudProjectDisplay());
     }
 
     const btnTestConfig = document.getElementById('btn-test-cloud-config');
@@ -444,6 +476,23 @@ const Settings = {
         }
       });
     }
+  },
+
+  /**
+   * Keep header, popover, launcher, and Settings project labels in sync with CloudSync.config
+   */
+  refreshCloudProjectDisplay() {
+    const projectId = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+    const settingsProjEl = document.getElementById('cloud-sync-project-display');
+    if (settingsProjEl) settingsProjEl.textContent = projectId;
+    const popoverProjEl = document.getElementById('cloud-popover-project');
+    if (popoverProjEl) popoverProjEl.textContent = projectId;
+    const vaultInfoEl = document.getElementById('vault-info-container');
+    if (vaultInfoEl) {
+      vaultInfoEl.title = `Cloud Catalog Active (Firestore: ${projectId}) — Click for diagnostics & quick sync`;
+    }
+    const launcherDb = document.getElementById('launcher-db-path-text');
+    if (launcherDb) launcherDb.textContent = `Synchronized (${projectId})`;
   },
 
   /**

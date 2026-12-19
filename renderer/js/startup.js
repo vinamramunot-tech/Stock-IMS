@@ -590,7 +590,8 @@ const Startup = {
         const settingsPath = document.getElementById('settings-vault-path');
         if (settingsPath) settingsPath.textContent = customPath;
         const launcherDb = document.getElementById('launcher-db-path-text');
-        if (launcherDb) launcherDb.textContent = 'Synchronized (your-firebase-project)';
+        const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+        if (launcherDb) launcherDb.textContent = `Synchronized (${activeProject})`;
         
         UI.showToast("Catalog synchronized successfully!");
         if (window.App && window.App.dirtyTabs) {

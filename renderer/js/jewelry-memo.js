@@ -35,7 +35,8 @@ const JewelryMemoController = {
     // granular cloud sync with optimistic concurrency and deduplication.
     if (typeof window !== 'undefined' && window.DBManager) return;
     if (!window.CloudSync || !window.CloudSync.isEnabled()) return;
-    const col = 'jewel_catalog_jewelry_memos';
+    const prefix = (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'jewel_catalog';
+    const col = `${prefix}_jewelry_memos`;
     try {
       if (isDelete) {
         const id = memoId || (memo && memo.id);
@@ -171,7 +172,8 @@ const JewelryMemoController = {
     let cloudMax = 0;
     try {
       if (window.CloudSync && window.CloudSync.isEnabled()) {
-        const cloudMemos = await window.CloudSync.listDocuments('jewel_catalog_jewelry_memos');
+        const prefix = (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'jewel_catalog';
+        const cloudMemos = await window.CloudSync.listDocuments(`${prefix}_jewelry_memos`);
         if (Array.isArray(cloudMemos)) {
           const cloudNums = cloudMemos.map(m => {
             const match = (m.memoNumber || '').match(/JM-(\d+)/);

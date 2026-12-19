@@ -116,7 +116,8 @@
       }
       this.updateStatus('idle', 'Cloud Sync initialized');
       this.setupAutoSync();
-      if (this.config.realtimeStreamEnabled && typeof window !== 'undefined') {
+      if (this.config.realtimeStreamEnabled && typeof window !== 'undefined' &&
+          this.config.projectId && this.config.projectId !== 'your-firebase-project') {
         this.startRealtimeListener().catch(() => {});
         if (this.config.fastWatchEnabled !== false) {
           this.startFastWatch();
@@ -360,14 +361,57 @@
     },
 
     /**
-     * Persist configuration to local storage
+     * Persist configuration to local storage and live-reconfigure listeners/cursors
      */
     saveConfig(newConfig) {
       try {
+        const prevProject = this.config && this.config.projectId;
+        const prevPrefix = this.config && this.config.collectionPrefix;
         this.config = { ...this.config, ...newConfig };
         if (typeof localStorage !== 'undefined') {
           localStorage.setItem('jv_cloud_sync_config', JSON.stringify(this.config));
         }
+
+        // If target Firebase project or collection prefix changed, reset sync cursors so
+        // the new backend performs a clean reconciliation instead of reusing stale timestamps.
+        const targetChanged = (this.config.projectId !== prevProject) || (this.config.collectionPrefix !== prevPrefix);
+        if (targetChanged) {
+          this.lastSyncTime = null;
+          this.lastFullSyncTime = null;
+          this._collectionSyncTimes = {};
+          this._lastSeenSyncStateAt = null;
+          this._syncedDocVersions = new Map();
+          this._batchWriteForbidden = false;
+          if (this.realtime) this.realtime.streamUnsupported = false;
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.removeItem(this.STORAGE_KEY_LAST_SYNC);
+              localStorage.removeItem(this.STORAGE_KEY_LAST_FULL_SYNC);
+              localStorage.removeItem(this.STORAGE_KEY_COL_SYNC);
+            }
+          } catch (_) {}
+        }
+
+        // Live-restart or stop real-time/fast-watch watchers when running in browser/app
+        if (typeof window !== 'undefined') {
+          this.stopRealtimeListener();
+          if (this.isEnabled() && this.config.projectId && this.config.projectId !== 'your-firebase-project') {
+            if (this.config.realtimeStreamEnabled) {
+              this.startRealtimeListener().catch(() => {});
+            }
+            if (this.config.fastWatchEnabled !== false) {
+              this.startFastWatch();
+            }
+          }
+          if (typeof window.dispatchEvent === 'function') {
+            try {
+              window.dispatchEvent(new CustomEvent('jv:cloud-config-changed', {
+                detail: { config: { ...this.config }, targetChanged }
+              }));
+            } catch (_) {}
+          }
+        }
+
         this.updateStatus('idle', 'Configuration updated');
       } catch (e) {
         console.warn('Failed to save cloud sync config:', e);

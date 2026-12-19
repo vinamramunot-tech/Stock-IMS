@@ -24,7 +24,8 @@ const MemoController = {
     // granular cloud sync with optimistic concurrency and deduplication.
     if (typeof window !== 'undefined' && window.DBManager) return;
     if (!window.CloudSync || !window.CloudSync.isEnabled()) return;
-    const col = 'jewel_catalog_emerald_memos';
+    const prefix = (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'jewel_catalog';
+    const col = `${prefix}_emerald_memos`;
     try {
       if (isDelete) {
         const id = memoId || (memo && memo.id);
