@@ -20,7 +20,7 @@ const JewelStoneMemoController = {
     // granular cloud sync with optimistic concurrency and deduplication.
     if (typeof window !== 'undefined' && window.DBManager) return;
     if (!window.CloudSync || !window.CloudSync.isEnabled()) return;
-    const col = 'mava_catalog_jewel_stone_memos';
+    const col = 'jewel_catalog_jewel_stone_memos';
     try {
       if (isDelete) {
         const id = memoId || (memo && memo.id);
@@ -642,7 +642,7 @@ const JewelStoneMemoController = {
     if (!DBManager.database.jewelStoneMemos) DBManager.database.jewelStoneMemos = [];
     let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      memoPushPromise = DBManager.saveItem('mava_catalog_jewel_stone_memos', memo, { awaitCloud: true });
+      memoPushPromise = DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.jewelStoneMemos.push(memo);
     }
@@ -1014,7 +1014,7 @@ const JewelStoneMemoController = {
       const stone = DBManager.database.stones.find(st => st.id === item.stoneId);
       if (stone) {
         this.deductStockFromStone(stone, inputCarats, inputPieces);
-        if (window.DBManager) DBManager.saveItem('mava_catalog_stones', stone);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_stones', stone);
       }
     }
 
@@ -1028,7 +1028,7 @@ const JewelStoneMemoController = {
       const totalMounted = memo.items.reduce((sum, it) => sum + (it.mountedCarats || 0), 0);
       if (totalMounted <= 0.001) {
         if (window.DBManager) {
-          DBManager.deleteItem('mava_catalog_jewel_stone_memos', memo.id);
+          DBManager.deleteItem('jewel_catalog_jewel_stone_memos', memo.id);
         } else {
           DBManager.database.jewelStoneMemos = DBManager.database.jewelStoneMemos.filter(m => m.id !== memo.id);
         }
@@ -1037,11 +1037,11 @@ const JewelStoneMemoController = {
         memo.status = 'closed';
         memo.closedAt = new Date().toISOString();
         memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('mava_catalog_jewel_stone_memos', memo);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
       }
     } else {
       memo.updatedAt = new Date().toISOString();
-      if (window.DBManager) DBManager.saveItem('mava_catalog_jewel_stone_memos', memo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
     }
 
     DBManager.addLog(
@@ -1102,7 +1102,7 @@ const JewelStoneMemoController = {
             const stone = DBManager.database.stones.find(st => st.id === item.stoneId);
             if (stone) {
               this.deductStockFromStone(stone, rem, remPcs);
-              if (window.DBManager) DBManager.saveItem('mava_catalog_stones', stone);
+              if (window.DBManager) DBManager.saveItem('jewel_catalog_stones', stone);
             }
           } else {
             item.returnedCarats = Number(((item.returnedCarats || 0) + rem).toFixed(3));
@@ -1115,7 +1115,7 @@ const JewelStoneMemoController = {
 
         if (totalMounted <= 0.001) {
           if (window.DBManager) {
-            DBManager.deleteItem('mava_catalog_jewel_stone_memos', memo.id);
+            DBManager.deleteItem('jewel_catalog_jewel_stone_memos', memo.id);
           } else {
             DBManager.database.jewelStoneMemos = DBManager.database.jewelStoneMemos.filter(m => m.id !== memo.id);
           }
@@ -1123,7 +1123,7 @@ const JewelStoneMemoController = {
         } else {
           memo.status = 'closed';
           memo.updatedAt = new Date().toISOString();
-          if (window.DBManager) DBManager.saveItem('mava_catalog_jewel_stone_memos', memo);
+          if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
         }
 
         DBManager.addLog(

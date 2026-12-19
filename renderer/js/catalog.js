@@ -1713,7 +1713,7 @@ const Catalog = {
       }
 
       // Fast granular cloud patch + in-memory store + debounced flush
-      await DBManager.saveItem('mava_catalog_items', savedItem);
+      await DBManager.saveItem('jewel_catalog_items', savedItem);
 
       // Propagate identity updates (SKU, name, category, image) to linked Memos and Sales
       if (isEdit) {
@@ -1742,7 +1742,7 @@ const Catalog = {
             }
           }
           if (memoChanged) {
-            await DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+            await DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
           }
         }
 
@@ -1765,7 +1765,7 @@ const Catalog = {
               saleChanged = true;
             }
             if (saleChanged) {
-              await DBManager.saveItem('mava_catalog_jewelry_sales', sale);
+              await DBManager.saveItem('jewel_catalog_jewelry_sales', sale);
             }
           }
         }
@@ -1819,7 +1819,7 @@ const Catalog = {
 
           // 3. Database & storage deletion + resequencing in memory
           DBManager.addLog("DELETE", item.id, item.name, `Deleted jewelry item: ${item.name}`, []);
-          await DBManager.deleteItem('mava_catalog_items', item.id);
+          await DBManager.deleteItem('jewel_catalog_items', item.id);
           DBManager.resequenceJewelrySno();
 
           // 4. Update in-memory collections without destroying the DOM
@@ -2549,7 +2549,7 @@ const Catalog = {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13);
         doc.setTextColor(212, 175, 55);
-        doc.text("MAVA GEMS", marginL, 11);
+        doc.text("JEWEL VAULT", marginL, 11);
 
         // Document subtitle
         doc.setFont("helvetica", "bold");
@@ -2594,7 +2594,7 @@ const Catalog = {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8.5);
         doc.setTextColor(212, 175, 55);
-        doc.text("MAVA GEMS  \u2022  JEWELRY STOCK REPORT", marginL, 10);
+        doc.text("JEWEL VAULT  \u2022  JEWELRY STOCK REPORT", marginL, 10);
 
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7);
@@ -2962,7 +2962,7 @@ const Catalog = {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(6.8);
       doc.setTextColor(100, 116, 139);
-      doc.text("MAVA GEMS \u2022 HIGH JEWELLERY & GEMSTONES", marginL, 291.5);
+      doc.text("JEWEL VAULT \u2022 HIGH JEWELLERY & GEMSTONES", marginL, 291.5);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(6.5);
@@ -3083,7 +3083,7 @@ const Catalog = {
     const itemsToExport = this.applyMultiplierToItems(filteredItems || [], goldRate, multiplier, customProfitPct);
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'MAVA GEMS';
+    wb.creator = 'JEWEL VAULT';
     wb.created = new Date();
 
     const ws = wb.addWorksheet('latest price', {
@@ -3166,7 +3166,7 @@ const Catalog = {
     //  Pre-header rows (Rows 1-5)
     // =========================================================
     // Row 1: Title
-    ws.getCell('A1').value = 'MAVA GEMS — JEWELRY LATEST PRICE';
+    ws.getCell('A1').value = 'JEWEL VAULT — JEWELRY LATEST PRICE';
     ws.getCell('A1').font = { bold: true, size: 12, name: 'Calibri' };
     ws.getCell('A1').alignment = ALIGN_CENTER;
     ws.mergeCells('A1:C1');
@@ -4366,7 +4366,7 @@ const Catalog = {
           const initialCount = DBManager.database.items.length;
           // Propagate deletions via DBManager.deleteItem first so indexes and Firestore tombstones stay synchronized
           for (const id of idsToDelete) {
-            await DBManager.deleteItem('mava_catalog_items', id);
+            await DBManager.deleteItem('jewel_catalog_items', id);
           }
           const deletedCount = initialCount - DBManager.database.items.length;
 
@@ -5358,7 +5358,7 @@ const Catalog = {
     // Resequence jewelry serial numbers after import before syncing items to cloud
     DBManager.resequenceJewelrySno();
     importedRecords.forEach(rec => {
-      DBManager.saveItem('mava_catalog_items', rec);
+      DBManager.saveItem('jewel_catalog_items', rec);
     });
 
     try {
@@ -6063,7 +6063,7 @@ const Catalog = {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(13);
         doc.setTextColor(...pal.accent);
-        doc.text("MAVA GEMS", marginX, 9);
+        doc.text("JEWEL VAULT", marginX, 9);
 
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9.5);
@@ -6332,7 +6332,7 @@ const Catalog = {
         doc.setFont("helvetica", "bold");
         doc.setFontSize(6.5);
         doc.setTextColor(...pal.textDim);
-        doc.text("MAVA GEMS  \u2022  HIGH JEWELLERY & PRECIOUS GEMSTONES", marginX, pageH - 4);
+        doc.text("JEWEL VAULT  \u2022  HIGH JEWELLERY & PRECIOUS GEMSTONES", marginX, pageH - 4);
 
         doc.setFont("helvetica", "normal");
         doc.setFontSize(6);

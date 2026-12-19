@@ -110,18 +110,18 @@ test.describe('Concurrency & Conflict Resolution Suite', () => {
     assert.strictEqual(CloudSync.getPendingQueueCount(), 0);
 
     // Initial mutation
-    CloudSync.enqueueMutation('mava_catalog_items', 'item_101', { name: 'Emerald Ring v1' }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'item_101', { name: 'Emerald Ring v1' }, 'set');
     assert.strictEqual(CloudSync.getPendingQueueCount(), 1);
 
     // Second mutation for same item should overwrite in place
-    CloudSync.enqueueMutation('mava_catalog_items', 'item_101', { name: 'Emerald Ring v2' }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'item_101', { name: 'Emerald Ring v2' }, 'set');
     assert.strictEqual(CloudSync.getPendingQueueCount(), 1);
 
     const queue = CloudSync.getPendingQueue();
     assert.strictEqual(queue[0].data.name, 'Emerald Ring v2');
 
     // Mutation for another item increases queue
-    CloudSync.enqueueMutation('mava_catalog_items', 'item_102', { name: 'Gold Bangle' }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'item_102', { name: 'Gold Bangle' }, 'set');
     assert.strictEqual(CloudSync.getPendingQueueCount(), 2);
 
     CloudSync.clearPendingQueue();

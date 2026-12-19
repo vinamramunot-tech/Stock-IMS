@@ -1,5 +1,5 @@
 /**
- * Audit Trail Logs Engine for Mava Gems
+ * Audit Trail Logs Engine for Jewel Vault
  * Performs deep difference analysis between old and new states of objects
  * to output descriptive audit trails.
  */

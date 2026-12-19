@@ -18,10 +18,10 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
   t.beforeEach(() => {
     mockStorage.clear();
     CloudSync.init({
-      projectId: 'mava-gems-ios',
-      apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+      projectId: 'your-firebase-project',
+      apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog'
+      collectionPrefix: 'jewel_catalog'
     });
     CloudSync.lastSyncTime = null;
     CloudSync.syncInProgress = false;
@@ -71,8 +71,8 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
       assert.equal(result.success, true);
 
       // Verify that ONLY items modified after t0 were included in delta upload
-      assert.ok(uploadedOps.some(op => op.id === 'item_1' && op.collection === 'mava_catalog_items'), 'item_1 delta uploaded');
-      assert.ok(uploadedOps.some(op => op.id === 'jm_1' && op.collection === 'mava_catalog_jewelry_memos'), 'jm_1 delta uploaded');
+      assert.ok(uploadedOps.some(op => op.id === 'item_1' && op.collection === 'jewel_catalog_items'), 'item_1 delta uploaded');
+      assert.ok(uploadedOps.some(op => op.id === 'jm_1' && op.collection === 'jewel_catalog_jewelry_memos'), 'jm_1 delta uploaded');
       assert.ok(!uploadedOps.some(op => op.id === 'item_old'), 'Unchanged item_old was NOT re-uploaded');
     } finally {
       CloudSync.batchWrite = originalBatchWrite;
@@ -87,7 +87,7 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
 
     const originalQueryUpdated = CloudSync.queryUpdatedDocuments;
     CloudSync.queryUpdatedDocuments = async (col, since) => {
-      if (col === 'mava_catalog_jewelry_memos') {
+      if (col === 'jewel_catalog_jewelry_memos') {
         return [
           {
             id: 'jm_new',
@@ -99,7 +99,7 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
           }
         ];
       }
-      if (col === 'mava_catalog_items') {
+      if (col === 'jewel_catalog_items') {
         return [
           {
             id: 'item_100',
@@ -154,15 +154,15 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
 
     const originalQueryUpdated = CloudSync.queryUpdatedDocuments;
     CloudSync.queryUpdatedDocuments = async (col, since) => {
-      if (col === 'mava_catalog_deletions') {
+      if (col === 'jewel_catalog_deletions') {
         return [
           {
-            collection: 'mava_catalog_jewelry_memos',
+            collection: 'jewel_catalog_jewelry_memos',
             docId: 'memo_deleted_1',
             updatedAt: '2026-10-23T12:00:00Z'
           },
           {
-            collection: 'mava_catalog_items',
+            collection: 'jewel_catalog_items',
             docId: 'item_deleted_2',
             updatedAt: '2026-10-23T12:00:00Z'
           }
@@ -241,8 +241,8 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
       assert.equal(result.success, true);
 
       assert.ok(
-        uploadedOps.some(op => op.id === 'em_memo_1' && op.collection === 'mava_catalog_emerald_memos'),
-        'Emerald memo is synced to mava_catalog_emerald_memos collection'
+        uploadedOps.some(op => op.id === 'em_memo_1' && op.collection === 'jewel_catalog_emerald_memos'),
+        'Emerald memo is synced to jewel_catalog_emerald_memos collection'
       );
     } finally {
       CloudSync.batchWrite = originalBatchWrite;
@@ -260,12 +260,12 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
     };
 
     try {
-      await CloudSync.deleteDocument('mava_catalog_jewelry_memos', 'memo_test_123');
+      await CloudSync.deleteDocument('jewel_catalog_jewelry_memos', 'memo_test_123');
       assert.ok(postedRequests.length >= 2, 'Executed DELETE on doc and PATCH on deletions collection');
       assert.equal(postedRequests[0].method, 'DELETE');
-      assert.ok(postedRequests[0].url.includes('mava_catalog_jewelry_memos/memo_test_123'));
+      assert.ok(postedRequests[0].url.includes('jewel_catalog_jewelry_memos/memo_test_123'));
       assert.equal(postedRequests[1].method, 'PATCH');
-      assert.ok(postedRequests[1].url.includes('mava_catalog_deletions/mava_catalog_jewelry_memos__memo_test_123'));
+      assert.ok(postedRequests[1].url.includes('jewel_catalog_deletions/jewel_catalog_jewelry_memos__memo_test_123'));
     } finally {
       CloudSync._fetchWithTimeout = originalFetch;
     }
@@ -296,9 +296,9 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
     try {
       CloudSync._batchWriteForbidden = false;
       const ops = [
-        { collection: 'mava_catalog_items', id: 'it_1', op: 'set', data: { name: 'Gold Ring' } },
-        { collection: 'mava_catalog_items', id: 'it_2', op: 'delete' },
-        { collection: 'mava_catalog_jewelry_memos', id: 'jm_1', op: 'set', data: { memoNumber: 'JM-001' } }
+        { collection: 'jewel_catalog_items', id: 'it_1', op: 'set', data: { name: 'Gold Ring' } },
+        { collection: 'jewel_catalog_items', id: 'it_2', op: 'delete' },
+        { collection: 'jewel_catalog_jewelry_memos', id: 'jm_1', op: 'set', data: { memoNumber: 'JM-001' } }
       ];
 
       const res = await CloudSync.batchWrite(ops);
@@ -335,7 +335,7 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
 
       // Small delay to ensure timestamp difference
       await new Promise(r => setTimeout(r, 10));
-      await DBManager.saveItem('mava_catalog_items', itemToUpdate);
+      await DBManager.saveItem('jewel_catalog_items', itemToUpdate);
 
       assert.notEqual(itemToUpdate.updatedAt, oldTimestamp, 'updatedAt was refreshed to current time');
       assert.ok(new Date(itemToUpdate.updatedAt).getTime() > new Date(oldTimestamp).getTime(), 'New updatedAt is strictly newer');
@@ -365,7 +365,7 @@ test('Cross-Device Data Sync & Storage Pushes Test Suite', async (t) => {
     const originalBatchWrite = CloudSync.batchWrite;
     CloudSync.batchWrite = async () => ({ success: true, count: 0 });
     CloudSync.listDocuments = async (col) => {
-      if (col === 'mava_catalog_jewelry_memos') {
+      if (col === 'jewel_catalog_jewelry_memos') {
         return [
           { id: 'memo_004', memoNumber: 'JM-004', personName: 'Bangalore', status: 'closed', updatedAt: t2 }
         ];

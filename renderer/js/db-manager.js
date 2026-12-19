@@ -1,5 +1,5 @@
 /**
- * Local Filesystem Database Driver for Mava Gems (Direct-Access Edition)
+ * Local Filesystem Database Driver for Jewel Vault (Direct-Access Edition)
  * Directly reads and writes plain-text, pretty-printed JSON files on your system.
  */
 
@@ -30,7 +30,7 @@ const DBManager = {
     logs: [],
     stockLedger: []
   },
-  activePath: 'mava_gems_stock.db',
+  activePath: 'jewel_vault_stock.db',
   isLoaded: true,
 
   // =========================================================================
@@ -71,7 +71,7 @@ const DBManager = {
     // Also dispatch on window for browser-level listeners
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       try {
-        window.dispatchEvent(new CustomEvent(`mava:${event}`, { detail: payload }));
+        window.dispatchEvent(new CustomEvent(`jv:${event}`, { detail: payload }));
       } catch (_) {}
     }
   },
@@ -300,7 +300,7 @@ const DBManager = {
     this.InventoryFSM.transition(item, targetStatus, payload);
     this._indexItem(item);
     this.emit('items:status-changed', { item, from: oldStatus, to: targetStatus, payload });
-    this.saveItem('mava_catalog_items', item);
+    this.saveItem('jewel_catalog_items', item);
     return item;
   },
 
@@ -921,31 +921,31 @@ const DBManager = {
     const cloudSync = this._getCloudSync();
     const prefix = (cloudSync && cloudSync.config && cloudSync.config.collectionPrefix)
       ? cloudSync.config.collectionPrefix
-      : 'mava_catalog';
+      : 'jewel_catalog';
     const map = {
       items: { dbKey: 'items', firestoreCol: `${prefix}_items` },
-      mava_catalog_items: { dbKey: 'items', firestoreCol: `${prefix}_items` },
+      jewel_catalog_items: { dbKey: 'items', firestoreCol: `${prefix}_items` },
       emeralds: { dbKey: 'emeralds', firestoreCol: `${prefix}_emeralds` },
-      mava_catalog_emeralds: { dbKey: 'emeralds', firestoreCol: `${prefix}_emeralds` },
+      jewel_catalog_emeralds: { dbKey: 'emeralds', firestoreCol: `${prefix}_emeralds` },
       stones: { dbKey: 'stones', firestoreCol: `${prefix}_stones` },
-      mava_catalog_stones: { dbKey: 'stones', firestoreCol: `${prefix}_stones` },
+      jewel_catalog_stones: { dbKey: 'stones', firestoreCol: `${prefix}_stones` },
       jewelryMemos: { dbKey: 'jewelryMemos', firestoreCol: `${prefix}_jewelry_memos` },
-      mava_catalog_jewelry_memos: { dbKey: 'jewelryMemos', firestoreCol: `${prefix}_jewelry_memos` },
+      jewel_catalog_jewelry_memos: { dbKey: 'jewelryMemos', firestoreCol: `${prefix}_jewelry_memos` },
       jewelStoneMemos: { dbKey: 'jewelStoneMemos', firestoreCol: `${prefix}_jewel_stone_memos` },
-      mava_catalog_jewel_stone_memos: { dbKey: 'jewelStoneMemos', firestoreCol: `${prefix}_jewel_stone_memos` },
+      jewel_catalog_jewel_stone_memos: { dbKey: 'jewelStoneMemos', firestoreCol: `${prefix}_jewel_stone_memos` },
       jewelrySales: { dbKey: 'jewelrySales', firestoreCol: `${prefix}_jewelry_sales` },
-      mava_catalog_jewelry_sales: { dbKey: 'jewelrySales', firestoreCol: `${prefix}_jewelry_sales` },
+      jewel_catalog_jewelry_sales: { dbKey: 'jewelrySales', firestoreCol: `${prefix}_jewelry_sales` },
       emeraldMemos: { dbKey: 'memos', firestoreCol: `${prefix}_emerald_memos` },
-      mava_catalog_emerald_memos: { dbKey: 'memos', firestoreCol: `${prefix}_emerald_memos` },
+      jewel_catalog_emerald_memos: { dbKey: 'memos', firestoreCol: `${prefix}_emerald_memos` },
       memos: { dbKey: 'memos', firestoreCol: `${prefix}_emerald_memos` },
       emeraldSales: { dbKey: 'sales', firestoreCol: `${prefix}_emerald_sales` },
-      mava_catalog_emerald_sales: { dbKey: 'sales', firestoreCol: `${prefix}_emerald_sales` },
+      jewel_catalog_emerald_sales: { dbKey: 'sales', firestoreCol: `${prefix}_emerald_sales` },
       sales: { dbKey: 'sales', firestoreCol: `${prefix}_emerald_sales` },
       stockLedger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` },
-      mava_catalog_stock_ledger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` }
+      jewel_catalog_stock_ledger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` }
     };
     if (map[rawKey]) return map[rawKey];
-    const dbKey = rawKey.replace(new RegExp(`^${prefix}_`), '').replace(/^mava_catalog_/, '');
+    const dbKey = rawKey.replace(new RegExp(`^${prefix}_`), '').replace(/^jewel_catalog_/, '');
     const firestoreCol = rawKey.startsWith(`${prefix}_`) ? rawKey : `${prefix}_${dbKey}`;
     return { dbKey, firestoreCol };
   },
@@ -1152,7 +1152,7 @@ const DBManager = {
 
     const cloudSync = this._getCloudSync();
     if (cloudSync && cloudSync.isEnabled()) {
-      const prefix = (cloudSync.config && cloudSync.config.collectionPrefix) ? cloudSync.config.collectionPrefix : 'mava_catalog';
+      const prefix = (cloudSync.config && cloudSync.config.collectionPrefix) ? cloudSync.config.collectionPrefix : 'jewel_catalog';
       cloudSync.setDocument(`${prefix}_meta`, 'settings', this.database.settings).catch(err => {
         console.warn('Granular settings push note:', err.message);
       });

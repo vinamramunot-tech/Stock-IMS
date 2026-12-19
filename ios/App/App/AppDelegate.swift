@@ -82,7 +82,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         let brandLabel = UILabel()
         let brandAttr = NSMutableAttributedString(
-            string: "MAVA GEMS",
+            string: "JEWEL VAULT",
             attributes: [
                 .font: UIFont.systemFont(ofSize: 20, weight: .bold),
                 .foregroundColor: UIColor.white,
@@ -218,7 +218,7 @@ public class BiometricAuthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc public func authenticate(_ call: CAPPluginCall) {
-        let reason = call.getString("reason") ?? "Authenticate to access Mava Gems Vault"
+        let reason = call.getString("reason") ?? "Authenticate to access Jewel Vault Vault"
         let allowPasscode = call.getBool("allowDeviceCredential") ?? true
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"

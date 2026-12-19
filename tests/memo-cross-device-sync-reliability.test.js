@@ -20,10 +20,10 @@ const Calc = require(path.join(__dirname, '../renderer/js/calc.js'));
 function resetCloudSync() {
   mockStorage.clear();
   CloudSync.init({
-    projectId: 'mava-gems-ios',
-    apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+    projectId: 'your-firebase-project',
+    apiKey: 'AIzaSyTestKey',
     databaseId: '(default)',
-    collectionPrefix: 'mava_catalog',
+    collectionPrefix: 'jewel_catalog',
     realtimeStreamEnabled: false
   });
   CloudSync.lastSyncTime = null;
@@ -41,7 +41,7 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
 
   await t.test('1. Base64 images embedded in memo/sale docs are stripped before Firestore writes & offline queue (preventing >1 MiB 400 errors)', async () => {
     const hugeBase64 = 'data:image/jpeg;base64,' + 'A'.repeat(300000); // ~300 KB per piece
-    const httpsUrl = 'https://firebasestorage.googleapis.com/v0/b/mava-gems-ios/o/pic.jpg?alt=media';
+    const httpsUrl = 'https://firebasestorage.googleapis.com/v0/b/your-firebase-project/o/pic.jpg?alt=media';
 
     const oversizedMemo = {
       id: 'jewelry_memo_big_1',
@@ -59,14 +59,14 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
 
     // Catalog items themselves must NOT have their primary image stripped
     const catalogItem = { id: 'it_1', sku: 'NL-1', name: 'Necklace 1', image: hugeBase64 };
-    const sanitizedItem = CloudSync._sanitizeDocForFirestore('mava_catalog_items', catalogItem);
+    const sanitizedItem = CloudSync._sanitizeDocForFirestore('jewel_catalog_items', catalogItem);
     assert.equal(sanitizedItem.image, hugeBase64, 'Catalog item photo must remain intact');
 
     // Capture wire payload in setDocument
     let sentBodyStr = null;
     const origFetch = CloudSync._fetchWithTimeout;
     CloudSync._fetchWithTimeout = async (url, options = {}) => {
-      if (options.method === 'PATCH' && url.includes('mava_catalog_jewelry_memos')) {
+      if (options.method === 'PATCH' && url.includes('jewel_catalog_jewelry_memos')) {
         sentBodyStr = options.body;
         return {
           ok: true,
@@ -78,14 +78,14 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
     };
 
     try {
-      await CloudSync.setDocument('mava_catalog_jewelry_memos', oversizedMemo.id, oversizedMemo);
+      await CloudSync.setDocument('jewel_catalog_jewelry_memos', oversizedMemo.id, oversizedMemo);
       assert.ok(sentBodyStr, 'PATCH payload was sent');
       assert.ok(sentBodyStr.length < 10000, `Expected sanitized memo payload < 10KB, got ${sentBodyStr.length} bytes`);
       assert.ok(!sentBodyStr.includes('data:image/jpeg;base64,'), 'Base64 blob stripped on the wire');
       assert.ok(sentBodyStr.includes(httpsUrl), 'Lightweight HTTPS image URL preserved');
 
       // Offline enqueueMutation must also strip base64 blobs so localStorage never hits quota
-      CloudSync.enqueueMutation('mava_catalog_jewelry_memos', oversizedMemo.id, oversizedMemo, 'set');
+      CloudSync.enqueueMutation('jewel_catalog_jewelry_memos', oversizedMemo.id, oversizedMemo, 'set');
       const queuedRaw = mockStorage.get(CloudSync.STORAGE_KEY_QUEUE);
       assert.ok(queuedRaw.length < 5000, 'Offline queue entry stays compact (<5KB)');
       assert.ok(!queuedRaw.includes('data:image/jpeg;base64,'), 'No base64 blob persisted in offline queue');
@@ -113,12 +113,12 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
 
     try {
       const res = await CloudSync.batchWrite([
-        { collection: 'mava_catalog_items', id: 'bad_doc', op: 'set', data: { id: 'bad_doc', name: 'Bad' } },
-        { collection: 'mava_catalog_jewelry_memos', id: 'good_memo_1', op: 'set', data: { id: 'good_memo_1', memoNumber: 'JM-10', personName: 'Client' } }
+        { collection: 'jewel_catalog_items', id: 'bad_doc', op: 'set', data: { id: 'bad_doc', name: 'Bad' } },
+        { collection: 'jewel_catalog_jewelry_memos', id: 'good_memo_1', op: 'set', data: { id: 'good_memo_1', memoNumber: 'JM-10', personName: 'Client' } }
       ]);
       assert.equal(res.success, true);
       assert.equal(CloudSync._batchWriteForbidden, false, 'HTTP 400 must not permanently disable batchWrite');
-      assert.ok(individualWrites.some(u => u.includes('mava_catalog_jewelry_memos/good_memo_1')), 'Valid memo was still committed individually');
+      assert.ok(individualWrites.some(u => u.includes('jewel_catalog_jewelry_memos/good_memo_1')), 'Valid memo was still committed individually');
     } finally {
       CloudSync._fetchWithTimeout = origFetch;
     }
@@ -221,9 +221,9 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
     await JMC.handleSaveMemo();
 
     assert.equal(pushOrder.length, 2, 'Both memo and issued item were pushed');
-    assert.equal(pushOrder[0].col, 'mava_catalog_jewelry_memos', 'Memo MUST be pushed to Firestore BEFORE catalog item');
+    assert.equal(pushOrder[0].col, 'jewel_catalog_jewelry_memos', 'Memo MUST be pushed to Firestore BEFORE catalog item');
     assert.equal(pushOrder[0].awaitCloud, true, 'Memo save MUST await cloud commit');
-    assert.equal(pushOrder[1].col, 'mava_catalog_items', 'Catalog item pushed AFTER memo commit');
+    assert.equal(pushOrder[1].col, 'jewel_catalog_items', 'Catalog item pushed AFTER memo commit');
     assert.equal(pushOrder[0].rec.items[0].image, null, 'Base64 image stripped from memo item on creation');
     assert.equal(db.items[0].image, hugeBase64, 'Original catalog item retains its photo intact');
   });
@@ -245,7 +245,7 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
     CloudSync.getDocument = async () => null;
     CloudSync.listDocuments = async (col) => {
       listedCols.push(col);
-      if (col === 'mava_catalog_jewelry_memos') {
+      if (col === 'jewel_catalog_jewelry_memos') {
         // Remote memo with an OLD updatedAt that would have been missed by delta query!
         return [
           {
@@ -299,14 +299,14 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
       assert.equal(res.updated, true);
 
       // Heavy catalog collections stayed on fast delta sync
-      assert.ok(deltaQueriedCols.includes('mava_catalog_items'), 'Items stayed on fast delta query');
-      assert.ok(deltaQueriedCols.includes('mava_catalog_emeralds'), 'Emeralds stayed on fast delta query');
-      assert.ok(deltaQueriedCols.includes('mava_catalog_stones'), 'Stones stayed on fast delta query');
+      assert.ok(deltaQueriedCols.includes('jewel_catalog_items'), 'Items stayed on fast delta query');
+      assert.ok(deltaQueriedCols.includes('jewel_catalog_emeralds'), 'Emeralds stayed on fast delta query');
+      assert.ok(deltaQueriedCols.includes('jewel_catalog_stones'), 'Stones stayed on fast delta query');
 
       // All 3 lightweight memo collections ran full reconciliation
-      assert.ok(listedCols.includes('mava_catalog_jewelry_memos'), 'Jewelry memos reconciled fully');
-      assert.ok(listedCols.includes('mava_catalog_emerald_memos'), 'Emerald memos reconciled fully');
-      assert.ok(listedCols.includes('mava_catalog_jewel_stone_memos'), 'Jewel stone memos reconciled fully');
+      assert.ok(listedCols.includes('jewel_catalog_jewelry_memos'), 'Jewelry memos reconciled fully');
+      assert.ok(listedCols.includes('jewel_catalog_emerald_memos'), 'Emerald memos reconciled fully');
+      assert.ok(listedCols.includes('jewel_catalog_jewel_stone_memos'), 'Jewel stone memos reconciled fully');
 
       // Missed remote memo from yesterday was recovered into iOS DB
       assert.ok(localDb.jewelryMemos.some(m => m.id === 'jm_remote_old'), 'Remote memo recovered regardless of old updatedAt');
@@ -399,7 +399,7 @@ test('Cross-Device Memo Sync Reliability Suite (Desktop -> Firestore -> iOS)', a
 
     try {
       // Simulate :listen pushing an Issued item BEFORE iOS has downloaded its memo
-      CloudSync.applyRemoteDocumentChange('mava_catalog_items', 'item_race_1', {
+      CloudSync.applyRemoteDocumentChange('jewel_catalog_items', 'item_race_1', {
         id: 'item_race_1',
         sku: 'NL-99',
         name: 'Emerald Necklace',

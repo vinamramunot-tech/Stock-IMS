@@ -1,4 +1,4 @@
-# Mava Gems Stock Management: Desktop & Mobile Enhancement Plan
+# Jewel Vault Stock Management: Desktop & Mobile Enhancement Plan
 
 ## Objective
 Deliver a unified, high-performance experience optimized for both **Desktop** (macOS/Windows via Tauri) and **Mobile/Tablet** (iOS/iPadOS via Capacitor), addressing back-office data density and showroom client presentation.

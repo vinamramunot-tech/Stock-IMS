@@ -14,12 +14,12 @@ async function verifyLiveSync() {
   console.log(`======================================================\n`);
 
   CloudSync.init({
-    projectId: 'mava-gems-ios',
-    apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
-    collectionPrefix: 'mava_catalog'
+    projectId: 'your-firebase-project',
+    apiKey: process.env.FIREBASE_API_KEY || 'YOUR_FIREBASE_API_KEY',
+    collectionPrefix: 'jewel_catalog'
   });
 
-  // Sample database structure mirroring actual Mava Gems inventory
+  // Sample database structure mirroring actual Jewel Vault inventory
   const testDatabase = {
     settings: {
       currency: "₹",
@@ -110,22 +110,22 @@ async function verifyLiveSync() {
   console.log(`   CloudSync Status: ${CloudSync.status}`);
 
   console.log(`\n2. Verifying remote document retrieval directly from Firestore...`);
-  const remoteSettings = await CloudSync.getDocument('mava_catalog_meta', 'settings');
+  const remoteSettings = await CloudSync.getDocument('jewel_catalog_meta', 'settings');
   console.log(`   • Settings Currency : ${remoteSettings?.currency}`);
   console.log(`   • Gold Rate 24KT    : ₹${remoteSettings?.goldRate24kt?.ratePerGram}/g`);
   console.log(`   • USD/INR Exchange  : ₹${remoteSettings?.usdToInr?.rate}`);
 
-  const remotePiece = await CloudSync.getDocument('mava_catalog_items', 'piece_live_test_01');
+  const remotePiece = await CloudSync.getDocument('jewel_catalog_items', 'piece_live_test_01');
   console.log(`   • Catalog Piece SKU : ${remotePiece?.sku}`);
   console.log(`   • Piece Name        : ${remotePiece?.name}`);
   console.log(`   • Selling Price     : ₹${remotePiece?.sellingPrice?.toLocaleString()}`);
   console.log(`   • Multiplier Basis  : Applied to ${remotePiece?.multiplierBasis}`);
   console.log(`   • Embedded Stones   : ${remotePiece?.stones?.length} stone groups verified`);
 
-  const remoteEmerald = await CloudSync.getDocument('mava_catalog_emeralds', 'pudia_live_test_01');
+  const remoteEmerald = await CloudSync.getDocument('jewel_catalog_emeralds', 'pudia_live_test_01');
   console.log(`   • Emerald Pudia     : ${remoteEmerald?.pudiaNumber} (${remoteEmerald?.totalCarats} cts)`);
 
-  const remoteMemo = await CloudSync.getDocument('mava_catalog_jewelry_memos', 'memo_live_test_01');
+  const remoteMemo = await CloudSync.getDocument('jewel_catalog_jewelry_memos', 'memo_live_test_01');
   console.log(`   • Jewelry Memo      : ${remoteMemo?.memoNumber} for ${remoteMemo?.personName}`);
 
   console.log(`\n3. Simulating a second device (pulling from cloud into fresh local database)...`);

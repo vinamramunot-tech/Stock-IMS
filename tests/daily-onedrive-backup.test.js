@@ -25,7 +25,7 @@ test('Daily OneDrive Backup Verification Suite', async (t) => {
 
   await t.test('2. Daily Backup Filename Standard ISO Formatting', () => {
     const fileName = BackupManager.getDailyBackupFileName('2026-10-20');
-    assert.equal(fileName, 'mava_gems_onedrive_daily_2026-10-20.db');
+    assert.equal(fileName, 'jewel_vault_onedrive_daily_2026-10-20.db');
   });
 
   await t.test('3. Data Integrity & Lossless Backup Execution', async () => {
@@ -56,19 +56,19 @@ test('Daily OneDrive Backup Verification Suite', async (t) => {
     };
 
     BackupManager.config.lastBackupDate = '2026-10-19'; // Previous day
-    BackupManager.config.oneDrivePath = '/Users/ayushmunot/OneDrive/MavaGemsBackups';
+    BackupManager.config.oneDrivePath = '/Users/ayushmunot/OneDrive/JewelVaultBackups';
 
     const result = await BackupManager.checkAndRunDailyBackup();
 
     assert.equal(result.success, true);
     assert.equal(result.date, today);
-    assert.equal(result.fileName, `mava_gems_onedrive_daily_${today}.db`);
+    assert.equal(result.fileName, `jewel_vault_onedrive_daily_${today}.db`);
 
     // Verify written payload
-    const expectedPath = `/Users/ayushmunot/OneDrive/MavaGemsBackups/mava_gems_onedrive_daily_${today}.db`;
+    const expectedPath = `/Users/ayushmunot/OneDrive/JewelVaultBackups/jewel_vault_onedrive_daily_${today}.db`;
     assert.ok(writtenFiles.has(expectedPath), 'Daily backup written to OneDrive path');
 
-    const latestPath = `/Users/ayushmunot/OneDrive/MavaGemsBackups/mava_gems_onedrive_latest.db`;
+    const latestPath = `/Users/ayushmunot/OneDrive/JewelVaultBackups/jewel_vault_onedrive_latest.db`;
     assert.ok(writtenFiles.has(latestPath), 'Latest pointer file also updated');
 
     const parsed = JSON.parse(writtenFiles.get(expectedPath));

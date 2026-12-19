@@ -27,11 +27,11 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     // Update existing item
     const idx = mockDb.items.findIndex(i => i.id === updatedItem.id);
     mockDb.items[idx] = updatedItem;
-    await CloudSync.setDocument('mava_catalog_items', updatedItem.id, updatedItem);
+    await CloudSync.setDocument('jewel_catalog_items', updatedItem.id, updatedItem);
 
     // Insert new item
     mockDb.items.push(newItem);
-    await CloudSync.setDocument('mava_catalog_items', newItem.id, newItem);
+    await CloudSync.setDocument('jewel_catalog_items', newItem.id, newItem);
 
     try {
       assert.equal(mockDb.items.length, 2, 'In-memory state updated immediately at 0ms');
@@ -62,7 +62,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     // Simulate deleteItem
     const idToDelete = 'item_1';
     mockDb.items = mockDb.items.filter(i => i.id !== idToDelete);
-    await CloudSync.deleteDocument('mava_catalog_items', idToDelete);
+    await CloudSync.deleteDocument('jewel_catalog_items', idToDelete);
 
     try {
       assert.equal(mockDb.items.length, 1, 'Item removed from RAM');
@@ -82,7 +82,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     assert.equal(Buffer.from(bytes).toString('utf8'), 'TEST_IMAGE_DATA');
 
     // 3B: Existing HTTP URL should be returned as-is
-    const existingUrl = 'https://firebasestorage.googleapis.com/v0/b/mava-gems-ios.firebasestorage.app/o/img.jpg?alt=media';
+    const existingUrl = 'https://firebasestorage.googleapis.com/v0/b/your-firebase-project.firebasestorage.app/o/img.jpg?alt=media';
     const resultUrl = await CloudSync.uploadImage(existingUrl);
     assert.equal(resultUrl, existingUrl, 'Preserves existing remote URL without re-uploading');
 
@@ -136,7 +136,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
 
   await t.test('5. Fast Active Interval: 15s Polling for Low Concurrency Lag', () => {
     assert.equal(CloudSync.config.autoSyncIntervalMs, 15000, 'Auto-sync interval is 15s (sub-minute multi-user sync)');
-    assert.equal(CloudSync.config.storageBucket, 'mava-gems-ios.firebasestorage.app', 'Storage bucket configured');
+    assert.equal(CloudSync.config.storageBucket, 'your-firebase-project.firebasestorage.app', 'Storage bucket configured');
   });
 
   await t.test('6. Canonical Collection Resolution & Granular Settings Saves', async () => {
@@ -145,15 +145,15 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     // 6A: Check key resolution for both short and prefixed names
     const rItems = DBManager._resolveCollectionNames('items');
     assert.equal(rItems.dbKey, 'items');
-    assert.equal(rItems.firestoreCol, 'mava_catalog_items');
+    assert.equal(rItems.firestoreCol, 'jewel_catalog_items');
 
-    const rEmeralds = DBManager._resolveCollectionNames('mava_catalog_emeralds');
+    const rEmeralds = DBManager._resolveCollectionNames('jewel_catalog_emeralds');
     assert.equal(rEmeralds.dbKey, 'emeralds');
-    assert.equal(rEmeralds.firestoreCol, 'mava_catalog_emeralds');
+    assert.equal(rEmeralds.firestoreCol, 'jewel_catalog_emeralds');
 
     const rMemos = DBManager._resolveCollectionNames('memos');
     assert.equal(rMemos.dbKey, 'memos');
-    assert.equal(rMemos.firestoreCol, 'mava_catalog_emerald_memos');
+    assert.equal(rMemos.firestoreCol, 'jewel_catalog_emerald_memos');
 
     // 6B: saveSettings updates local state & stamps updatedAt
     DBManager.database = {
@@ -181,7 +181,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
         json: async () => [
           {
             document: {
-              name: 'projects/mava-gems-ios/databases/(default)/documents/mava_catalog_items/item_99',
+              name: 'projects/your-firebase-project/databases/(default)/documents/jewel_catalog_items/item_99',
               fields: {
                 id: { stringValue: 'item_99' },
                 sku: { stringValue: 'MG-99' },
@@ -195,7 +195,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     };
 
     try {
-      const results = await CloudSync.queryUpdatedDocuments('mava_catalog_items', '2026-10-21T17:00:00.000Z');
+      const results = await CloudSync.queryUpdatedDocuments('jewel_catalog_items', '2026-10-21T17:00:00.000Z');
       assert.equal(results.length, 1);
       assert.equal(results[0].id, 'item_99');
       assert.equal(results[0].status, 'Sold');
@@ -236,7 +236,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     const origFetch = CloudSync._fetchWithTimeout;
     CloudSync.lastSyncTime = '2026-10-20T00:00:00.000Z';
     CloudSync.queryUpdatedDocuments = async (col) => {
-      if (col === 'mava_catalog_items') {
+      if (col === 'jewel_catalog_items') {
         return [{ id: 'item_test_event', sku: 'MG-TEST-EVT', status: 'Sold', updatedAt: '2026-10-21T12:00:00.000Z' }];
       }
       return [];
@@ -250,7 +250,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
       assert.equal(res.updated, true);
       assert.ok(mockDb.items.some(i => i.id === 'item_test_event'), 'Local state merged remote status update');
       assert.ok(eventReceived, 'Dispatched custom event to window');
-      assert.equal(eventReceived.type, 'mava:cloud-synced');
+      assert.equal(eventReceived.type, 'jv:cloud-synced');
       assert.equal(eventReceived.detail.updated, true);
     } finally {
       CloudSync.queryUpdatedDocuments = origQuery;

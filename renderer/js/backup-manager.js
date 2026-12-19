@@ -1,5 +1,5 @@
 /**
- * Automated Daily OneDrive Backup Manager for Mava Gems
+ * Automated Daily OneDrive Backup Manager for Jewel Vault
  * 
  * Ensures a reliable, automated daily backup of the jewelry stock database is maintained
  * in Microsoft OneDrive (or user-selected cloud storage folder).
@@ -35,7 +35,7 @@
     loadConfig() {
       try {
         if (typeof localStorage !== 'undefined') {
-          const saved = localStorage.getItem('mava_onedrive_backup_config');
+          const saved = localStorage.getItem('jv_onedrive_backup_config');
           if (saved) {
             const parsed = JSON.parse(saved);
             this.config = { ...DEFAULT_CONFIG, ...parsed };
@@ -50,7 +50,7 @@
       try {
         this.config = { ...this.config, ...newConfig };
         if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('mava_onedrive_backup_config', JSON.stringify(this.config));
+          localStorage.setItem('jv_onedrive_backup_config', JSON.stringify(this.config));
         }
         this.notifyListeners();
       } catch (e) {
@@ -101,7 +101,7 @@
      */
     getDailyBackupFileName(dateStr) {
       const date = dateStr || this.getTodayString();
-      return `mava_gems_onedrive_daily_${date}.db`;
+      return `jewel_vault_onedrive_daily_${date}.db`;
     },
 
     /**
@@ -150,7 +150,7 @@
         }
 
         const backupFileName = this.getDailyBackupFileName(dateStr);
-        const latestFileName = 'mava_gems_onedrive_latest.db';
+        const latestFileName = 'jewel_vault_onedrive_latest.db';
         const payloadString = JSON.stringify(sourceDb);
 
         // 1. Determine destination path

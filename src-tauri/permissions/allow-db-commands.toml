@@ -1,6 +1,6 @@
 [[permission]]
 identifier = "allow-db-commands"
-description = "Allows all custom database and file dialog operations for Mava Gems"
+description = "Allows all custom database and file dialog operations for Jewel Vault"
 
 [permission.commands]
 allow = [

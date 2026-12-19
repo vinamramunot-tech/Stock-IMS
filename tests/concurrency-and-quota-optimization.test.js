@@ -19,10 +19,10 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
   t.beforeEach(() => {
     mockStorage.clear();
     CloudSync.init({
-      projectId: 'mava-gems-ios',
-      apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+      projectId: 'your-firebase-project',
+      apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog',
+      collectionPrefix: 'jewel_catalog',
       autoSyncIntervalMs: 15000,
       idleSyncIntervalMs: 60000,
       idleThresholdMs: 120000
@@ -42,7 +42,7 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
         ok: true,
         status: 200,
         json: async () => ({
-          name: 'projects/mava-gems-ios/databases/(default)/documents/mava_catalog_items/item_01',
+          name: 'projects/your-firebase-project/databases/(default)/documents/jewel_catalog_items/item_01',
           fields: {
             status: { stringValue: 'On Memo' },
             memoId: { stringValue: 'MEMO-101' }
@@ -64,7 +64,7 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
       };
 
       // Patch ONLY status and memoId
-      const res = await CloudSync.setDocument('mava_catalog_items', 'item_01', fullItem, {
+      const res = await CloudSync.setDocument('jewel_catalog_items', 'item_01', fullItem, {
         fieldPaths: ['status', 'memoId']
       });
 
@@ -110,12 +110,12 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
       const item = { id: 'item_02', sku: 'MG-02', price: 50000 };
       const preconditionTime = '2026-10-25T09:00:00.000000Z';
 
-      await CloudSync.setDocument('mava_catalog_items', 'item_02', item, {
+      await CloudSync.setDocument('jewel_catalog_items', 'item_02', item, {
         precondition: { updateTime: preconditionTime }
       });
 
-      const itemPatch = interceptedUrls.find(u => u.includes('mava_catalog_items'));
-      assert.ok(itemPatch, 'Found PATCH request to mava_catalog_items');
+      const itemPatch = interceptedUrls.find(u => u.includes('jewel_catalog_items'));
+      assert.ok(itemPatch, 'Found PATCH request to jewel_catalog_items');
       assert.ok(
         itemPatch.includes(`currentDocument.updateTime=${encodeURIComponent(preconditionTime)}`),
         'URL attaches currentDocument.updateTime precondition'
@@ -132,7 +132,7 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
 
     // Remote document existing on Firestore (e.g. modified on mobile phone)
     const remoteDocOnCloud = {
-      name: 'projects/mava-gems-ios/databases/(default)/documents/mava_catalog_items/item_conflict',
+      name: 'projects/your-firebase-project/databases/(default)/documents/jewel_catalog_items/item_conflict',
       fields: {
         id: { stringValue: 'item_conflict' },
         sku: { stringValue: 'MG-CONF-01' },
@@ -147,9 +147,9 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
       requestedUrls.push({ url, method: options.method || 'GET' });
       callCount++;
 
-      // When checking mava_catalog_items
-      if (url.includes('mava_catalog_items')) {
-        const itemCalls = requestedUrls.filter(r => r.url.includes('mava_catalog_items'));
+      // When checking jewel_catalog_items
+      if (url.includes('jewel_catalog_items')) {
+        const itemCalls = requestedUrls.filter(r => r.url.includes('jewel_catalog_items'));
         if (itemCalls.length === 1) {
           // First attempt: Stale precondition -> returns 412 Precondition Failed
           return {
@@ -195,11 +195,11 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
         price: 65000
       };
 
-      const result = await CloudSync.setDocument('mava_catalog_items', 'item_conflict', localEdit, {
+      const result = await CloudSync.setDocument('jewel_catalog_items', 'item_conflict', localEdit, {
         precondition: { updateTime: '2026-10-25T10:00:00.000000Z' }
       });
 
-      const itemRequests = requestedUrls.filter(r => r.url.includes('/mava_catalog_items/'));
+      const itemRequests = requestedUrls.filter(r => r.url.includes('/jewel_catalog_items/'));
       assert.equal(itemRequests.length, 3, 'Executed 3-stage 412 recovery sequence (PATCH 412 -> GET -> PATCH 200)');
       assert.equal(itemRequests[0].method, 'PATCH');
       assert.equal(itemRequests[1].method, 'GET');
@@ -243,10 +243,10 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
       const itemNotYetSynced = { id: 'item_unpushed', sku: 'MG-UNP', updatedAt: t1 };
 
       // Simulate item_direct was ALREADY successfully pushed via setDocument
-      CloudSync.recordSyncedDoc('mava_catalog_items', 'item_direct', t1);
+      CloudSync.recordSyncedDoc('jewel_catalog_items', 'item_direct', t1);
 
-      assert.equal(CloudSync.isAlreadySynced('mava_catalog_items', 'item_direct', t1), true);
-      assert.equal(CloudSync.isAlreadySynced('mava_catalog_items', 'item_unpushed', t1), false);
+      assert.equal(CloudSync.isAlreadySynced('jewel_catalog_items', 'item_direct', t1), true);
+      assert.equal(CloudSync.isAlreadySynced('jewel_catalog_items', 'item_unpushed', t1), false);
 
       const mockDb = {
         items: [itemDirectlySynced, itemNotYetSynced],
@@ -338,7 +338,7 @@ test('Firestore Concurrency Control & Spark Quota Optimization Suite', async (t)
       assert.equal(inMemoryItem.price, 45000, 'Unmodified fields intact');
 
       // Verify CloudSync was called with fieldPaths and precondition
-      assert.equal(capturedCol, 'mava_catalog_items');
+      assert.equal(capturedCol, 'jewel_catalog_items');
       assert.equal(capturedId, 'piece_99');
       assert.ok(capturedOptions.fieldPaths.includes('status'), 'updateMask includes status');
       assert.ok(capturedOptions.fieldPaths.includes('updatedAt'), 'updateMask includes updatedAt');

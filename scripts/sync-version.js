@@ -34,7 +34,7 @@ if (fs.existsSync(projectYmlPath)) {
 }
 
 // 4. Sync Info.plist
-const infoPlistPath = path.join(__dirname, '../src-tauri/gen/apple/mava-gems-stock_iOS/Info.plist');
+const infoPlistPath = path.join(__dirname, '../src-tauri/gen/apple/jewel-vault_iOS/Info.plist');
 if (fs.existsSync(infoPlistPath)) {
   let plistContent = fs.readFileSync(infoPlistPath, 'utf8');
   plistContent = plistContent.replace(/(<key>CFBundleShortVersionString<\/key>\s*<string>)[^<]*(<\/string>)/g, `$1${version}$2`);
@@ -47,7 +47,7 @@ const iosBuildDir = path.join(__dirname, '../src-tauri/gen/apple/build');
 if (fs.existsSync(iosBuildDir)) {
   try {
     fs.rmSync(path.join(iosBuildDir, 'arm64-sim'), { recursive: true, force: true });
-    fs.rmSync(path.join(iosBuildDir, 'mava-gems-stock_iOS.xcarchive'), { recursive: true, force: true });
+    fs.rmSync(path.join(iosBuildDir, 'jewel-vault_iOS.xcarchive'), { recursive: true, force: true });
   } catch (e) {}
 }
 

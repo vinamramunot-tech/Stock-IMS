@@ -1,13 +1,13 @@
-# Privacy Policy for Mava Gems
+# Privacy Policy for Jewel Vault
 
 **Last updated:** September 29, 2026
 
-This Privacy Policy describes how **Mava Gems** ("we", "us", or "our") handles information when you use our mobile and desktop inventory application (the "App").
+This Privacy Policy describes how **Jewel Vault** ("we", "us", or "our") handles information when you use our mobile and desktop inventory application (the "App").
 
 ---
 
 ### Key Summary
-Mava Gems is designed with a **privacy-first, offline architecture**. We do **not** collect, track, transmit, or sell your personal data or inventory records. All data remains exclusively on your device.
+Jewel Vault is designed with a **privacy-first, offline architecture**. We do **not** collect, track, transmit, or sell your personal data or inventory records. All data remains exclusively on your device.
 
 ---
 
@@ -50,6 +50,6 @@ We may update our Privacy Policy periodically. Any updates will be reflected on 
 ### 7. Contact Us
 If you have any questions or inquiries regarding this Privacy Policy or your data privacy, please contact:
 
-- **Application:** Mava Gems
+- **Application:** Jewel Vault
 - **Developer:** Ayush Munot
-- **Email:** support@mavagems.com
+- **Email:** support@jewelvault.app

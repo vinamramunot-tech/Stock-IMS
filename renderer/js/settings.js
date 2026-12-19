@@ -175,7 +175,7 @@ const Settings = {
    */
   async handleExportBackup() {
     try {
-      const defaultName = `mava_gems_backup_${new Date().toISOString().split('T')[0]}.db`;
+      const defaultName = `jewel_vault_backup_${new Date().toISOString().split('T')[0]}.db`;
       const exportPath = await window.electronAPI.exportBackupDialog(defaultName);
       if (!exportPath) return;
 
@@ -305,8 +305,8 @@ const Settings = {
 
         if (inputProj) inputProj.value = cfg.projectId || '';
         if (inputKey) inputKey.value = cfg.apiKey || '';
-        if (inputBucket) inputBucket.value = cfg.storageBucket || 'mava-gems-ios.firebasestorage.app';
-        if (inputPrefix) inputPrefix.value = cfg.collectionPrefix || 'mava_catalog';
+        if (inputBucket) inputBucket.value = cfg.storageBucket || 'your-firebase-project.firebasestorage.app';
+        if (inputPrefix) inputPrefix.value = cfg.collectionPrefix || 'jewel_catalog';
         if (chkEnabled) chkEnabled.checked = Boolean(cfg.enabled);
 
         UI.openModal('modal-cloud-sync-config');
@@ -324,10 +324,10 @@ const Settings = {
         const chkEnabled = document.getElementById('cloud-config-enabled');
 
         window.CloudSync.saveConfig({
-          projectId: inputProj ? inputProj.value.trim() : 'mava-gems-ios',
+          projectId: inputProj ? inputProj.value.trim() : 'your-firebase-project',
           apiKey: inputKey ? inputKey.value.trim() : '',
-          storageBucket: inputBucket ? inputBucket.value.trim() : 'mava-gems-ios.firebasestorage.app',
-          collectionPrefix: inputPrefix ? inputPrefix.value.trim() : 'mava_catalog',
+          storageBucket: inputBucket ? inputBucket.value.trim() : 'your-firebase-project.firebasestorage.app',
+          collectionPrefix: inputPrefix ? inputPrefix.value.trim() : 'jewel_catalog',
           enabled: chkEnabled ? chkEnabled.checked : true
         });
 
@@ -435,7 +435,7 @@ const Settings = {
         }
       });
 
-      window.addEventListener('mava:queue-changed', (e) => {
+      window.addEventListener('jv:queue-changed', (e) => {
         const count = e && e.detail ? e.detail.count : 0;
         const queueDisplay = document.getElementById('cloud-sync-queue-display');
         if (queueDisplay) {

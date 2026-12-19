@@ -1,5 +1,5 @@
 /**
- * Master Application Coordinator for Mava Gems (Direct-Access Edition)
+ * Master Application Coordinator for Jewel Vault (Direct-Access Edition)
  * Manages view states, direct boot loaders, logs, and acts as the entry point.
  */
 
@@ -297,7 +297,7 @@ const App = {
 
     // Real-Time Cloud Sync Listener: auto-refresh UI displays whenever remote updates land
     if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('mava:cloud-synced', (e) => {
+      window.addEventListener('jv:cloud-synced', (e) => {
         if (e && e.detail && e.detail.updated) {
           this.refreshAllDisplays();
         }
@@ -637,7 +637,7 @@ const App = {
 
     // Restore showroom mode if persisted
     try {
-      if (localStorage.getItem('mava-showroom-mode') === 'true') {
+      if (localStorage.getItem('jv-showroom-mode') === 'true') {
         document.body.classList.add('showroom-client-mode');
         this.updateShowroomUI(true);
       }
@@ -648,7 +648,7 @@ const App = {
     this.triggerHaptic('medium');
     const isShowroom = document.body.classList.toggle('showroom-client-mode');
     try {
-      localStorage.setItem('mava-showroom-mode', isShowroom ? 'true' : 'false');
+      localStorage.setItem('jv-showroom-mode', isShowroom ? 'true' : 'false');
     } catch (e) {}
 
     this.updateShowroomUI(isShowroom);
@@ -1793,7 +1793,7 @@ const App = {
 
     const dbPathText = document.getElementById('launcher-db-path-text');
     if (dbPathText) {
-      dbPathText.textContent = 'Synchronized (mava-gems-ios)';
+      dbPathText.textContent = 'Synchronized (your-firebase-project)';
     }
 
     // Default highlighter to first suite (Jewelry Suite) on launcher open

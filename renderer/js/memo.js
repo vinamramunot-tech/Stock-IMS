@@ -24,7 +24,7 @@ const MemoController = {
     // granular cloud sync with optimistic concurrency and deduplication.
     if (typeof window !== 'undefined' && window.DBManager) return;
     if (!window.CloudSync || !window.CloudSync.isEnabled()) return;
-    const col = 'mava_catalog_emerald_memos';
+    const col = 'jewel_catalog_emerald_memos';
     try {
       if (isDelete) {
         const id = memoId || (memo && memo.id);
@@ -333,7 +333,7 @@ const MemoController = {
     let emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
     if (emerald) {
       this.restoreStockToEmerald(emerald, caratsToRestore, piecesToRestore);
-      if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', emerald);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
       return emerald;
     }
     const snap = item.emeraldSnapshot || {};
@@ -353,7 +353,7 @@ const MemoController = {
       updatedAt: nowIso
     };
     if (window.DBManager) {
-      DBManager.saveItem('mava_catalog_emeralds', emerald);
+      DBManager.saveItem('jewel_catalog_emeralds', emerald);
     } else {
       DBManager.database.emeralds.push(emerald);
     }
@@ -1016,7 +1016,7 @@ const MemoController = {
 
       memo.updatedAt = nowIso;
       const memoPushPromise = window.DBManager
-        ? DBManager.saveItem('mava_catalog_emerald_memos', memo, { awaitCloud: true })
+        ? DBManager.saveItem('jewel_catalog_emerald_memos', memo, { awaitCloud: true })
         : Promise.resolve(true);
 
       DBManager.addLog(
@@ -1088,7 +1088,7 @@ const MemoController = {
     if (!DBManager.database.memos) DBManager.database.memos = [];
     let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      memoPushPromise = DBManager.saveItem('mava_catalog_emerald_memos', memo, { awaitCloud: true });
+      memoPushPromise = DBManager.saveItem('jewel_catalog_emerald_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.memos.push(memo);
     }
@@ -1453,7 +1453,7 @@ const MemoController = {
     }, 0);
 
     const message = 
-`*MAVA GEMS — EMERALD MEMO RETURN REMINDER*
+`*JEWEL VAULT — EMERALD MEMO RETURN REMINDER*
 
 Namaste ${memo.brokerName || 'Sir'},
 This is a gentle reminder regarding Emerald Approval Memo *#${memo.memoNumber}* issued on *${dateFmt}* (${daysOpen} day${daysOpen === 1 ? '' : 's'} open).
@@ -1465,7 +1465,7 @@ ${lines.join('\n')}
 Kindly provide a client update or arrange for the return of the emerald parcel today.
 
 Thank you,
-*Mava Gems*`;
+*Jewel Vault*`;
 
     UI.openWhatsAppReminderModal({
       partyName: memo.brokerName || 'Broker',
@@ -1476,7 +1476,7 @@ Thank you,
       onSavePhone: (phone) => {
         memo.brokerPhone = phone;
         memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
         this._pushToCloud(memo);
         DBManager.saveVault();
       }
@@ -1648,7 +1648,7 @@ Thank you,
       const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
       if (emerald) {
         this.deductStockFromEmerald(emerald, inputCarats, inputPieces);
-        if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', emerald);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
       }
     }
 
@@ -1664,7 +1664,7 @@ Thank you,
       if (totalSold <= 0.001) {
         // Delete memo completely since everything has been returned!
         if (window.DBManager) {
-          DBManager.deleteItem('mava_catalog_emerald_memos', memo.id);
+          DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
         } else {
           DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
         }
@@ -1680,14 +1680,14 @@ Thank you,
         }
         memo.closedAt = new Date().toISOString();
         memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
       }
     } else {
       if (actionType === 'sold') {
         memo.outcomeType = 'partial-sale';
       }
       memo.updatedAt = new Date().toISOString();
-      if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
     }
 
     DBManager.addLog(
@@ -1757,7 +1757,7 @@ Thank you,
             const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
             if (emerald) {
               this.deductStockFromEmerald(emerald, rem, remPcs);
-              if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', emerald);
+              if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
             }
           } else {
             item.returnedCarats = Number(((item.returnedCarats || 0) + rem).toFixed(3));
@@ -1786,7 +1786,7 @@ Thank you,
         if (totalSold <= 0.001) {
           // Delete memo completely
           if (window.DBManager) {
-            DBManager.deleteItem('mava_catalog_emerald_memos', memo.id);
+            DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
           } else {
             DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
           }
@@ -1796,7 +1796,7 @@ Thank you,
           memo.outcomeType = totalReturned > 0.001 ? 'partial-sale' : 'complete-sale';
           memo.closedAt = new Date().toISOString();
           memo.updatedAt = new Date().toISOString();
-          if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+          if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
         }
 
         DBManager.addLog(
@@ -2074,7 +2074,7 @@ Thank you,
       const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
       if (emerald) {
         this.deductStockFromEmerald(emerald, rem, remPcs);
-        if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', emerald);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
       }
     });
 
@@ -2098,7 +2098,7 @@ Thank you,
     if (saleRate > 0) memo.saleRate = saleRate;
     if (saleDate)     memo.saleDate = saleDate;
     if (saleNotes)    memo.outcomeNotes = saleNotes;
-    if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
 
     const rateNote = saleRate > 0 ? ` · Rate: ₹${saleRate.toLocaleString('en-IN')}/ct · Total: ₹${(saleRate * totalSoldCts).toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '';
     DBManager.addLog('DELETE', memo.id, `Memo ${memo.memoNumber}`,
@@ -2187,7 +2187,7 @@ Thank you,
         const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
         if (emerald) {
           this.deductStockFromEmerald(emerald, soldVal, soldPcs);
-          if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', emerald);
+          if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
         }
       }
 
@@ -2220,7 +2220,7 @@ Thank you,
     if (remaining <= 0.001) {
       if (totalSoldAll <= 0.001) {
         if (window.DBManager) {
-          DBManager.deleteItem('mava_catalog_emerald_memos', memo.id);
+          DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
         } else {
           DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
         }
@@ -2240,7 +2240,7 @@ Thank you,
       if (saleNotes)    memo.outcomeNotes = saleNotes;
       memo.updatedAt    = new Date().toISOString();
       if (window.DBManager) {
-        DBManager.saveItem('mava_catalog_emerald_memos', memo);
+        DBManager.saveItem('jewel_catalog_emerald_memos', memo);
       }
     }
 
@@ -2279,7 +2279,7 @@ Thank you,
     if (totalSoldAll <= 0.001) {
       // No prior sales — delete memo entirely
       if (window.DBManager) {
-        DBManager.deleteItem('mava_catalog_emerald_memos', memo.id);
+        DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
       } else {
         DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
       }
@@ -2290,7 +2290,7 @@ Thank you,
       memo.updatedAt   = new Date().toISOString();
       memo.outcomeType = 'partial-sale';
       if (notes) memo.outcomeNotes = notes;
-      if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
     }
 
     DBManager.addLog(
@@ -2370,7 +2370,7 @@ Thank you,
         memo.saleDate = null;
         memo.saleHistory = [];
         memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('mava_catalog_emerald_memos', memo);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
 
         DBManager.addLog(
           'EDIT',
@@ -2414,7 +2414,7 @@ Thank you,
 
         // Delete memo from storage
         if (window.DBManager) {
-          DBManager.deleteItem('mava_catalog_emerald_memos', memoId);
+          DBManager.deleteItem('jewel_catalog_emerald_memos', memoId);
         } else {
           DBManager.database.memos = (DBManager.database.memos || []).filter(m => m.id !== memoId);
         }

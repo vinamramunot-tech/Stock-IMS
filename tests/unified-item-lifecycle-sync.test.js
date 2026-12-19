@@ -221,10 +221,10 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
     deletedCalls = [];
 
     CloudSync.init({
-      projectId: 'mava-gems-ios',
+      projectId: 'your-firebase-project',
       apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog',
+      collectionPrefix: 'jewel_catalog',
       realtimeStreamEnabled: false
     });
     CloudSync.clearSnapshots();
@@ -650,7 +650,7 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
     await h.MemoController.handleSaveMemoAction();
 
     assert.ok(
-      savedCalls.some(c => c.col === 'mava_catalog_emerald_memos' && c.id === 'ememo_1'),
+      savedCalls.some(c => c.col === 'jewel_catalog_emerald_memos' && c.id === 'ememo_1'),
       'Partial return persists open emerald memo to Firestore via DBManager.saveItem'
     );
     assert.equal(DBManager.database.memos[0].items[0].returnedCarats, 1.000);
@@ -762,7 +762,7 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
       image: 'data:image/jpeg;base64,' + 'A'.repeat(900),
       updatedAt: '2026-10-30T10:00:00.000Z'
     };
-    CloudSync.saveDocSnapshot('piece_3way', baseDoc, 'mava_catalog_items');
+    CloudSync.saveDocSnapshot('piece_3way', baseDoc, 'jewel_catalog_items');
 
     // Verify snapshot compacted large base64 image in localStorage
     const rawSnapJson = mockStorage.get(CloudSync.STORAGE_KEY_SNAPSHOTS);
@@ -782,7 +782,7 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
       updatedAt: '2026-10-30T10:05:05.000Z'
     };
 
-    const mergeRes = CloudSync.mergeArray([localEdited], [remoteIssued], 'id', new Set(), 'mava_catalog_items');
+    const mergeRes = CloudSync.mergeArray([localEdited], [remoteIssued], 'id', new Set(), 'jewel_catalog_items');
     assert.equal(mergeRes.merged.length, 1);
     assert.equal(mergeRes.merged[0].labourCost, 32000, '3-way merge preserved Device A local labourCost edit');
     assert.equal(mergeRes.merged[0].status, 'Issued', '3-way merge preserved Device B remote Memo issue status');
@@ -805,7 +805,7 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
     let fetchAttemptCount = 0;
     let authErrorEvents = 0;
     global.window.dispatchEvent = (evt) => {
-      if (evt && evt.type === 'mava:cloud-auth-error') authErrorEvents++;
+      if (evt && evt.type === 'jv:cloud-auth-error') authErrorEvents++;
     };
 
     try {
@@ -824,22 +824,22 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
       const authResp = await realFetchMethod.call(CloudSync, 'https://example.com/v1/docs', { _retryDelayMs: 10 });
       assert.equal(authResp.status, 401);
       assert.equal(CloudSync.status, 'error', '401 sets CloudSync status to error (not offline)');
-      assert.equal(authErrorEvents, 1, 'Dispatches mava:cloud-auth-error event on 401');
+      assert.equal(authErrorEvents, 1, 'Dispatches jv:cloud-auth-error event on 401');
     } finally {
       global.fetch = origGlobalFetch;
     }
 
     // ── Persistent Offline Tombstones Prevent Resurrection Across Reload ──
-    CloudSync.enqueueMutation('mava_catalog_items', 'deleted_offline_1', null, 'delete');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'deleted_offline_1', null, 'delete');
     const savedTombstonesRaw = mockStorage.get(CloudSync.STORAGE_KEY_TOMBSTONES);
-    assert.ok(savedTombstonesRaw, 'Offline delete persisted to mava_offline_tombstones');
+    assert.ok(savedTombstonesRaw, 'Offline delete persisted to jv_offline_tombstones');
 
     // Simulate offline queue cleared or unflushed tombstone surviving app restart while remote still returns deleted_offline_1
     CloudSync.clearPendingQueue();
     CloudSync.recordRemoteDeletion = async () => false; // Tombstone flush still offline/deferred
     CloudSync.getDocument = async () => null;
     CloudSync.listDocuments = async (colName) => {
-      if (colName === 'mava_catalog_items') {
+      if (colName === 'jewel_catalog_items') {
         return [{ id: 'deleted_offline_1', sku: 'MG-GHOST', name: 'Ghost Ring', updatedAt: '2026-10-20T00:00:00Z' }];
       }
       return [];
@@ -862,7 +862,7 @@ test('Unified Item Lifecycle & Multi-Collection CloudSync Integrity Suite', asyn
     assert.equal(localDbForSync.items.length, 0, 'Persistent offline tombstone prevented deleted item resurrection');
 
     // ── Multi-Chunk Firestore REST :listen JSON Array Stream Parser ──
-    const chunk1 = '[\r\n  {\r\n    "documentChange": {\r\n      "document": { "name": "projects/p/databases/(default)/documents/mava_catalog_items/i1", "fields": { "note": { "stringValue": "brace { inside } string" } } }\r\n    }\r\n  },\r\n  {\r\n    "targetCha';
+    const chunk1 = '[\r\n  {\r\n    "documentChange": {\r\n      "document": { "name": "projects/p/databases/(default)/documents/jewel_catalog_items/i1", "fields": { "note": { "stringValue": "brace { inside } string" } } }\r\n    }\r\n  },\r\n  {\r\n    "targetCha';
     const chunk2 = 'nge": { "targetChangeType": "CURRENT" }\r\n  }\r\n]';
 
     const step1 = CloudSync._extractJsonObjectsFromBuffer(chunk1);

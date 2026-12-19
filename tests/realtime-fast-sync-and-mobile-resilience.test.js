@@ -19,10 +19,10 @@ function resetCloudSync() {
   mockStorage.clear();
   CloudSync.stopRealtimeListener();
   CloudSync.init({
-    projectId: 'mava-gems-ios',
+    projectId: 'your-firebase-project',
     apiKey: 'AIzaSyTestKey',
     databaseId: '(default)',
-    collectionPrefix: 'mava_catalog',
+    collectionPrefix: 'jewel_catalog',
     realtimeStreamEnabled: false,
     fastWatchEnabled: false
   });
@@ -51,11 +51,11 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     const queriedCols = [];
 
     CloudSync._fetchWithTimeout = async (url, options = {}) => {
-      if (options.method === 'PATCH' && url.includes('/mava_catalog_meta/sync_state')) {
+      if (options.method === 'PATCH' && url.includes('/jewel_catalog_meta/sync_state')) {
         patchedUrls.push({ url, body: JSON.parse(options.body) });
         return { ok: true, status: 200, json: async () => ({}) };
       }
-      if ((options.method || 'GET') === 'GET' && url.includes('/mava_catalog_meta/sync_state')) {
+      if ((options.method || 'GET') === 'GET' && url.includes('/jewel_catalog_meta/sync_state')) {
         return {
           ok: true,
           status: 200,
@@ -63,7 +63,7 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
             fields: {
               lastMutationAt: { stringValue: '2026-12-19T13:05:00.000Z' },
               deviceId: { stringValue: 'dev_desktop_mac' },
-              col_mava_catalog_items: { stringValue: '2026-12-19T13:05:00.000Z' }
+              col_jewel_catalog_items: { stringValue: '2026-12-19T13:05:00.000Z' }
             }
           })
         };
@@ -75,7 +75,7 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     CloudSync.batchWrite = async () => ({ success: true, count: 0 });
     CloudSync.queryUpdatedDocuments = async (col) => {
       queriedCols.push(col);
-      if (col === 'mava_catalog_items') {
+      if (col === 'jewel_catalog_items') {
         return [{
           id: 'item_fast_1',
           sku: 'NL-FAST',
@@ -116,10 +116,10 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     try {
       // Device A publishes lightweight signal with updateMask
       CloudSync.presence.deviceId = 'dev_desktop_mac';
-      const published = await CloudSync.publishSyncSignal(['mava_catalog_items']);
+      const published = await CloudSync.publishSyncSignal(['jewel_catalog_items']);
       assert.equal(published, true);
       assert.equal(patchedUrls.length, 1);
-      assert.ok(patchedUrls[0].url.includes('updateMask.fieldPaths=col_mava_catalog_items'), 'Uses field mask to merge per-collection timestamps safely');
+      assert.ok(patchedUrls[0].url.includes('updateMask.fieldPaths=col_jewel_catalog_items'), 'Uses field mask to merge per-collection timestamps safely');
 
       // Device B (iPhone) checks sync signal
       CloudSync.presence.deviceId = 'dev_iphone_15';
@@ -128,13 +128,13 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
 
       const watchRes = await CloudSync.checkSyncSignal();
       assert.equal(watchRes.changed, true, 'Detected remote mutation via sync_state');
-      assert.deepEqual(watchRes.targetCollections, ['mava_catalog_items']);
+      assert.deepEqual(watchRes.targetCollections, ['jewel_catalog_items']);
       assert.equal(localDb.items[0].name, 'Updated on Desktop', 'iPhone received update immediately');
 
       // Untouched heavy collections (emeralds, jewelryMemos, etc.) were NOT queried
-      assert.ok(queriedCols.includes('mava_catalog_items'), 'Targeted items collection queried');
-      assert.ok(!queriedCols.includes('mava_catalog_emeralds'), 'Untouched emeralds collection skipped');
-      assert.ok(!queriedCols.includes('mava_catalog_jewelry_memos'), 'Untouched memos collection skipped');
+      assert.ok(queriedCols.includes('jewel_catalog_items'), 'Targeted items collection queried');
+      assert.ok(!queriedCols.includes('jewel_catalog_emeralds'), 'Untouched emeralds collection skipped');
+      assert.ok(!queriedCols.includes('jewel_catalog_jewelry_memos'), 'Untouched memos collection skipped');
 
       // Repeat check with unchanged sync_state does nothing
       queriedCols.length = 0;
@@ -161,10 +161,10 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     CloudSync.getDocument = async () => null;
     CloudSync.batchWrite = async () => ({ success: true, count: 0 });
     CloudSync.listDocuments = async (col) => {
-      if (col === 'mava_catalog_items') {
+      if (col === 'jewel_catalog_items') {
         throw new Error('The operation was aborted');
       }
-      if (col === 'mava_catalog_stones') {
+      if (col === 'jewel_catalog_stones') {
         return [{ id: 'st_1', type: 'Diamond', weight: 1.25, updatedAt: '2026-12-19T13:10:00.000Z' }];
       }
       return [];
@@ -190,12 +190,12 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
       const res = await CloudSync.syncAll(localDb, { forceFull: true });
       assert.equal(res.success, false, 'Partial sync must NOT report full success');
       assert.equal(res.partial, true, 'Flags partial sync cleanly');
-      assert.deepEqual(res.failedCollections, ['mava_catalog_items']);
+      assert.deepEqual(res.failedCollections, ['jewel_catalog_items']);
       assert.equal(res.updated, true, 'Successful collections still applied updates');
       assert.equal(localDb.stones.length, 1, 'Successful stones collection merged into local DB');
       assert.equal(CloudSync.lastSyncTime, initialSyncTime, 'Global lastSyncTime MUST NOT advance when items failed');
-      assert.equal(CloudSync.getCollectionSyncTime('mava_catalog_items'), initialSyncTime, 'Failed collection retains old cursor');
-      assert.notEqual(CloudSync.getCollectionSyncTime('mava_catalog_stones'), initialSyncTime, 'Succeeded collection advances its own cursor');
+      assert.equal(CloudSync.getCollectionSyncTime('jewel_catalog_items'), initialSyncTime, 'Failed collection retains old cursor');
+      assert.notEqual(CloudSync.getCollectionSyncTime('jewel_catalog_stones'), initialSyncTime, 'Succeeded collection advances its own cursor');
       assert.ok(retryScheduledDelay && retryScheduledDelay <= 5000, 'Schedules quick automatic retry');
     } finally {
       CloudSync.listDocuments = origList;
@@ -230,7 +230,7 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
 
       // Case A: Transient AbortError / timeout -> MUST NOT fall back to listDocuments
       CloudSync.queryUpdatedDocuments = async (col) => {
-        if (col === 'mava_catalog_items') {
+        if (col === 'jewel_catalog_items') {
           const err = new Error('The operation was aborted');
           err.name = 'AbortError';
           throw err;
@@ -240,12 +240,12 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
 
       const timeoutRes = await CloudSync.syncAll(localDb);
       assert.equal(timeoutRes.partial, true);
-      assert.ok(!listCalls.includes('mava_catalog_items'), 'Timeout MUST NOT trigger 20MB listDocuments fallback');
+      assert.ok(!listCalls.includes('jewel_catalog_items'), 'Timeout MUST NOT trigger 20MB listDocuments fallback');
 
       // Case B: HTTP 400 (query rejected) -> SHOULD fall back to paginated listDocuments
       listCalls.length = 0;
       CloudSync.queryUpdatedDocuments = async (col) => {
-        if (col === 'mava_catalog_items') {
+        if (col === 'jewel_catalog_items') {
           throw new Error('Firestore delta runQuery failed (400)');
         }
         return [];
@@ -253,7 +253,7 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
 
       const badQueryRes = await CloudSync.syncAll(localDb);
       assert.equal(badQueryRes.success, true);
-      assert.ok(listCalls.includes('mava_catalog_items'), 'HTTP 400 falls back to paginated listDocuments');
+      assert.ok(listCalls.includes('jewel_catalog_items'), 'HTTP 400 falls back to paginated listDocuments');
     } finally {
       CloudSync.queryUpdatedDocuments = origQuery;
       CloudSync.listDocuments = origList;
@@ -273,9 +273,9 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
     };
 
     try {
-      await CloudSync.listDocuments('mava_catalog_items');
-      await CloudSync.listDocuments('mava_catalog_emeralds');
-      await CloudSync.listDocuments('mava_catalog_stones');
+      await CloudSync.listDocuments('jewel_catalog_items');
+      await CloudSync.listDocuments('jewel_catalog_emeralds');
+      await CloudSync.listDocuments('jewel_catalog_stones');
 
       assert.ok(captured[0].url.includes('pageSize=15'), 'Items uses small pageSize=15 for mobile resilience');
       assert.equal(captured[0].timeoutMs, 35000, 'Items uses 35s timeout');
@@ -315,7 +315,7 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
 
   await t.test('6. DBManager.healVaultData strips duplicate inline base64 photos from memos & sales snapshots while keeping catalog photos', () => {
     const base64Img = 'data:image/jpeg;base64,' + 'Z'.repeat(5000);
-    const httpsImg = 'https://firebasestorage.googleapis.com/v0/b/mava-gems-ios/o/ring.jpg?alt=media';
+    const httpsImg = 'https://firebasestorage.googleapis.com/v0/b/your-firebase-project/o/ring.jpg?alt=media';
 
     const db = {
       settings: {},

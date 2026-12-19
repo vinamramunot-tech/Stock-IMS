@@ -62,6 +62,6 @@ test('Cloud UI, Diagnostics & Showroom Privacy Integrity Suite', async (t) => {
   await t.test('6. Startup JS Event Wiring for Popover & Queue Listeners', () => {
     assert.match(startupJs, /cloudStatusHeader\.addEventListener\('click'/, 'Wires popover toggle on badge click');
     assert.match(startupJs, /btnPopoverSync\.addEventListener\('click'/, 'Wires quick sync action in popover');
-    assert.match(startupJs, /window\.addEventListener\('mava:queue-changed'/, 'Listens to queue changes in real-time');
+    assert.match(startupJs, /window\.addEventListener\('jv:queue-changed'/, 'Listens to queue changes in real-time');
   });
 });

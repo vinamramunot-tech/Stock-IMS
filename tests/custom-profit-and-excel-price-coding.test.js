@@ -760,7 +760,7 @@ test('Custom Profit Margin (Excluding Emeralds) & Excel Price Divisor Coding Sui
       assert.equal(codedStock.getCell(s2TotalRow, 2).value, items.length, 'Stock Sheet piece count unchanged');
 
       // D. Confidentiality check: titles/headers never expose the coding divisor
-      assert.equal(codedLatest.getCell('A1').value, 'MAVA GEMS — JEWELRY LATEST PRICE');
+      assert.equal(codedLatest.getCell('A1').value, 'JEWEL VAULT — JEWELRY LATEST PRICE');
       for (let r = 1; r <= 8; r++) {
         for (let c = 1; c <= 10; c++) {
           assert.equal(

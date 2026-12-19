@@ -20,10 +20,10 @@ test('Mini-ERP Real-Time, Reservation Locking, Presence & Ledger Suite', async (
   t.beforeEach(() => {
     mockStorage.clear();
     CloudSync.init({
-      projectId: 'mava-gems-ios',
-      apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+      projectId: 'your-firebase-project',
+      apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog',
+      collectionPrefix: 'jewel_catalog',
       realtimeStreamEnabled: false // manually managed in tests
     });
 
@@ -63,8 +63,8 @@ test('Mini-ERP Real-Time, Reservation Locking, Presence & Ledger Suite', async (
     global.window = {
       DBManager,
       dispatchEvent: (evt) => {
-        if (evt.type === 'mava:record-updated') recordUpdatedFired = true;
-        if (evt.type === 'mava:cloud-synced') cloudSyncedFired = true;
+        if (evt.type === 'jv:record-updated') recordUpdatedFired = true;
+        if (evt.type === 'jv:cloud-synced') cloudSyncedFired = true;
       }
     };
 
@@ -73,7 +73,7 @@ test('Mini-ERP Real-Time, Reservation Locking, Presence & Ledger Suite', async (
       const streamMessage = {
         documentChange: {
           document: {
-            name: 'projects/mava-gems-ios/databases/(default)/documents/mava_catalog_items/item_rt_1',
+            name: 'projects/your-firebase-project/databases/(default)/documents/jewel_catalog_items/item_rt_1',
             fields: {
               id: { stringValue: 'item_rt_1' },
               sku: { stringValue: 'MG-RT01' },
@@ -92,8 +92,8 @@ test('Mini-ERP Real-Time, Reservation Locking, Presence & Ledger Suite', async (
       const updatedItem = DBManager.database.items[0];
       assert.equal(updatedItem.name, 'Updated via Real-Time Stream');
       assert.equal(updatedItem.price, 55000);
-      assert.equal(recordUpdatedFired, true, 'Dispatched mava:record-updated event');
-      assert.equal(cloudSyncedFired, true, 'Dispatched mava:cloud-synced event');
+      assert.equal(recordUpdatedFired, true, 'Dispatched jv:record-updated event');
+      assert.equal(cloudSyncedFired, true, 'Dispatched jv:cloud-synced event');
 
       // 1C: Verify redundant polling suppression when realtime stream is connected
       CloudSync.realtime.connected = true;

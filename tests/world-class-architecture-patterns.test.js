@@ -203,7 +203,7 @@ test('World-Class Architecture Patterns Suite (Pillars 1 to 6)', async (t) => {
       image: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...',
       images: [
         'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP...',
-        'https://firebasestorage.googleapis.com/v0/b/mava-gems-ios.appspot.com/photo.jpg'
+        'https://firebasestorage.googleapis.com/v0/b/your-firebase-project.appspot.com/photo.jpg'
       ]
     };
 
@@ -212,7 +212,7 @@ test('World-Class Architecture Patterns Suite (Pillars 1 to 6)', async (t) => {
     assert.strictEqual(decoupled.id, heavyItem.id);
     assert.ok(decoupled.image, 'Retains image reference');
     // Ensure existing remote URL is completely untouched
-    assert.strictEqual(decoupled.images[1], 'https://firebasestorage.googleapis.com/v0/b/mava-gems-ios.appspot.com/photo.jpg');
+    assert.strictEqual(decoupled.images[1], 'https://firebasestorage.googleapis.com/v0/b/your-firebase-project.appspot.com/photo.jpg');
   });
 
   // =========================================================================

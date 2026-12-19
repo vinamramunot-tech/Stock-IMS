@@ -261,16 +261,16 @@ jobs:
           # Standardize primary filenames in dist-android
           PRIMARY_APK=$(find dist-android/bundle-files -name "*release-unsigned.apk" -o -name "*release.apk" | head -n 1)
           if [ -n "$PRIMARY_APK" ]; then
-            cp "$PRIMARY_APK" "dist-android/mava-gems-stock-android-${{ needs.prepare.outputs.version }}-unsigned.apk"
+            cp "$PRIMARY_APK" "dist-android/jewel-vault-android-${{ needs.prepare.outputs.version }}-unsigned.apk"
           fi
 
           PRIMARY_AAB=$(find dist-android/bundle-files -name "*.aab" | head -n 1)
           if [ -n "$PRIMARY_AAB" ]; then
-            cp "$PRIMARY_AAB" "dist-android/mava-gems-stock-android-${{ needs.prepare.outputs.version }}.aab"
+            cp "$PRIMARY_AAB" "dist-android/jewel-vault-android-${{ needs.prepare.outputs.version }}.aab"
           fi
 
           # Create a zip archive containing the whole android app bundles folder
-          (cd dist-android/bundle-files && zip -r "../../dist-android/mava-gems-stock-android-${{ needs.prepare.outputs.version }}-bundles.zip" .)
+          (cd dist-android/bundle-files && zip -r "../../dist-android/jewel-vault-android-${{ needs.prepare.outputs.version }}-bundles.zip" .)
           rm -rf dist-android/bundle-files
 
       # Upload Android Artifacts folder
@@ -338,14 +338,14 @@ jobs:
         run: |
           mkdir -p Payload
           find src-tauri/gen/apple -name "*.app" -exec cp -r {} Payload/ \;
-          zip -r mava-gems-stock-ios-${{ needs.prepare.outputs.version }}.ipa Payload
+          zip -r jewel-vault-ios-${{ needs.prepare.outputs.version }}.ipa Payload
 
       # Upload built iOS assets to workflow artifacts
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ios-artifacts
-          path: mava-gems-stock-ios-${{ needs.prepare.outputs.version }}.ipa
+          path: jewel-vault-ios-${{ needs.prepare.outputs.version }}.ipa
           if-no-files-found: error
 
   create-release:
@@ -367,7 +367,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "${{ needs.prepare.outputs.version }}"
-          name: "Mava Gems Stock ${{ needs.prepare.outputs.version }}"
+          name: "Jewel Vault Stock ${{ needs.prepare.outputs.version }}"
           draft: true
           prerelease: false
           files: release-artifacts/*

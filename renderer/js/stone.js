@@ -1258,7 +1258,7 @@ const StoneController = {
           });
           if (changed) {
             memo.updatedAt = savedStone.updatedAt;
-            DBManager.saveItem('mava_catalog_jewel_stone_memos', memo);
+            DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
           }
         });
         DBManager.addLog("EDIT", savedStone.id, `${savedStone.type} #${savedStone.color}`, summary, changes);
@@ -1268,7 +1268,7 @@ const StoneController = {
         UI.showToast("New stone stock added successfully!");
       }
 
-      await DBManager.saveItem('mava_catalog_stones', savedStone);
+      await DBManager.saveItem('jewel_catalog_stones', savedStone);
 
       UI.closeModal('modal-stone-item');
       this.resetForm();
@@ -1289,7 +1289,7 @@ const StoneController = {
       `Are you sure you want to delete ${stone.type} Packet #${stone.color} from stock?\n\nThis will permanently delete this loose stone packet from inventory. This action cannot be undone.`,
       async () => {
         try {
-          await DBManager.deleteItem('mava_catalog_stones', stone.id);
+          await DBManager.deleteItem('jewel_catalog_stones', stone.id);
           DBManager.addLog("DELETE", stone.id, `${stone.type} #${stone.color}`, `Deleted loose stone stock`, []);
           UI.showToast("Stock item deleted.");
 
@@ -1360,7 +1360,7 @@ const StoneController = {
         const deletedCount = deletedIds.length;
 
         if (window.DBManager) {
-          deletedIds.forEach(id => DBManager.deleteItem('mava_catalog_stones', id));
+          deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_stones', id));
         } else {
           DBManager.database.stones = DBManager.database.stones.filter(st => {
             const stGroup = (st.group && st.group.trim()) ? st.group.trim() : "Unassigned Group";
@@ -1490,7 +1490,7 @@ const StoneController = {
     const drawHeader = () => {
       doc.setFont("georgia", "bold");
       doc.setFontSize(16);
-      doc.text("MAVA GEMS - LOOSE STONES STOCK REPORT", 14, 20);
+      doc.text("JEWEL VAULT - LOOSE STONES STOCK REPORT", 14, 20);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);

@@ -1,4 +1,4 @@
-// Premium, secure desktop stock management backend for Mava Gems.
+// Premium, secure desktop stock management backend for Jewel Vault.
 // Re-implemented in pure Rust for high performance and minimal memory footprint.
 
 mod db;
@@ -26,7 +26,12 @@ use tauri::Emitter;
 use tauri::{AppHandle, Manager};
 
 // AES-256 secure encryption configuration
-const APP_SECRET: &str = "mava-gems-luxury-jewelry-vault-security-key-2026";
+const APP_SECRET: &str = "jewel-vault-jewelry-inventory-security-key-2026";
+// Pre-derived legacy 32-byte key for seamless read-only fallback on previously created vaults
+const LEGACY_KEY_BYTES: [u8; 32] = [
+    29, 46, 29, 31, 12, 172, 20, 255, 184, 70, 245, 63, 154, 149, 70, 25,
+    74, 74, 246, 248, 31, 158, 42, 130, 214, 241, 196, 219, 170, 15, 237, 62,
+];
 const IV_LENGTH: usize = 16;
 
 type Aes256CbcEnc = cbc::Encryptor<Aes256>;
@@ -37,6 +42,34 @@ fn get_encryption_key() -> Vec<u8> {
     let mut hasher = Sha256::new();
     hasher.update(APP_SECRET.as_bytes());
     hasher.finalize().to_vec()
+}
+
+fn looks_like_valid_payload(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return false;
+    }
+    // Gzip magic bytes
+    if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
+        return true;
+    }
+    // Plain JSON object
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        if s.trim_start().starts_with('{') {
+            return true;
+        }
+    }
+    // MsgPack map header (fixmap 0x80..=0x8f, map16 0xde, map32 0xdf)
+    matches!(bytes[0], 0x80..=0x8f | 0xde | 0xdf)
+}
+
+fn try_decrypt_with_key(iv: &[u8], ciphertext: &[u8], key: &[u8]) -> Result<Vec<u8>, String> {
+    let mut decrypt_buffer = ciphertext.to_vec();
+    let key_array: GenericArray<u8, U32> = GenericArray::clone_from_slice(key);
+    let iv_array: GenericArray<u8, U16> = GenericArray::clone_from_slice(iv);
+    let decrypted = Aes256CbcDec::new(&key_array, &iv_array)
+        .decrypt_padded_mut::<Pkcs7>(&mut decrypt_buffer)
+        .map_err(|e| format!("Decryption failed: {:?}", e))?;
+    Ok(decrypted.to_vec())
 }
 
 // Encrypt raw binary buffer with 16-byte prepended IV
@@ -64,7 +97,7 @@ fn encrypt_data_bytes(plain_bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(result)
 }
 
-// Decrypt binary buffer into plaintext raw bytes
+// Decrypt binary buffer into plaintext raw bytes (supports current and legacy vault keys)
 fn decrypt_data_bytes(buffer: &[u8]) -> Result<Vec<u8>, String> {
     if buffer.is_empty() {
         return Ok(Vec::new());
@@ -86,16 +119,20 @@ fn decrypt_data_bytes(buffer: &[u8]) -> Result<Vec<u8>, String> {
     let ciphertext = &buffer[IV_LENGTH..];
     
     let key = get_encryption_key();
-    let mut decrypt_buffer = ciphertext.to_vec();
-    
-    let key_array: GenericArray<u8, U32> = GenericArray::clone_from_slice(&key);
-    let iv_array: GenericArray<u8, U16> = GenericArray::clone_from_slice(iv);
-    
-    let decrypted = Aes256CbcDec::new(&key_array, &iv_array)
-        .decrypt_padded_mut::<Pkcs7>(&mut decrypt_buffer)
-        .map_err(|e| format!("Decryption failed: {:?}", e))?;
-        
-    Ok(decrypted.to_vec())
+    if let Ok(decrypted) = try_decrypt_with_key(iv, ciphertext, &key) {
+        if looks_like_valid_payload(&decrypted) {
+            return Ok(decrypted);
+        }
+    }
+
+    // Fallback to legacy key for previously encrypted .db files
+    if let Ok(legacy_decrypted) = try_decrypt_with_key(iv, ciphertext, &LEGACY_KEY_BYTES) {
+        if looks_like_valid_payload(&legacy_decrypted) {
+            return Ok(legacy_decrypted);
+        }
+    }
+
+    try_decrypt_with_key(iv, ciphertext, &key)
 }
 
 // --- Background File Watcher System ---
@@ -277,12 +314,12 @@ fn create_db_dialog(_handle: AppHandle) -> Option<String> {
         let doc_dir = _handle.path().document_dir().ok();
         
         let mut dialog = FileDialog::new()
-            .set_title("Create New Mava Gems Database")
-            .add_filter("Mava Gems Database", &["db", "json"])
+            .set_title("Create New Jewel Vault Database")
+            .add_filter("Jewel Vault Database", &["db", "json"])
             .add_filter("All Files", &["*"]);
             
         if let Some(ref path) = doc_dir {
-            dialog = dialog.set_directory(path).set_file_name("mava_gems_stock.db");
+            dialog = dialog.set_directory(path).set_file_name("jewel_vault_stock.db");
         }
         
         dialog.save_file().map(|p| p.to_string_lossy().to_string())
@@ -298,8 +335,8 @@ fn open_db_dialog(_handle: AppHandle) -> Option<String> {
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     {
         FileDialog::new()
-            .set_title("Open Existing Mava Gems Database")
-            .add_filter("Mava Gems Database", &["db", "json"])
+            .set_title("Open Existing Jewel Vault Database")
+            .add_filter("Jewel Vault Database", &["db", "json"])
             .add_filter("All Files", &["*"])
             .pick_file()
             .map(|p| p.to_string_lossy().to_string())
@@ -315,7 +352,7 @@ fn select_directory() -> Option<String> {
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     {
         FileDialog::new()
-            .set_title("Select Folder for Mava Gems Database")
+            .set_title("Select Folder for Jewel Vault Database")
             .pick_folder()
             .map(|p| p.to_string_lossy().to_string())
     }
@@ -336,11 +373,11 @@ fn export_backup_dialog(
         let doc_dir = _handle.path().document_dir().ok();
         let default_filename = default_name
             .or(_default_name)
-            .unwrap_or_else(|| "mava_gems_stock_backup.db".to_string());
+            .unwrap_or_else(|| "jewel_vault_stock_backup.db".to_string());
         
         let mut dialog = FileDialog::new()
             .set_title("Export Database Backup")
-            .add_filter("Mava Gems Database", &["db", "json"])
+            .add_filter("Jewel Vault Database", &["db", "json"])
             .add_filter("All Files", &["*"]);
             
         if let Some(path) = doc_dir {
@@ -362,7 +399,7 @@ fn import_backup_dialog() -> Option<String> {
     {
         FileDialog::new()
             .set_title("Import Database Backup")
-            .add_filter("Mava Gems Database", &["db", "json"])
+            .add_filter("Jewel Vault Database", &["db", "json"])
             .add_filter("All Files", &["*"])
             .pick_file()
             .map(|p| p.to_string_lossy().to_string())
@@ -887,7 +924,7 @@ async fn import_db_file(handle: AppHandle, base64_data: String, custom_path: Str
             };
             Ok(json_str)
         } else {
-            Err("The selected file is not a valid Mava Gems database.".to_string())
+            Err("The selected file is not a valid Jewel Vault database.".to_string())
         }
     })
     .await

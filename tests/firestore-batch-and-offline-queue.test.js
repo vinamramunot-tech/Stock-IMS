@@ -18,18 +18,18 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
   t.beforeEach(() => {
     mockStorage.clear();
     CloudSync.init({
-      projectId: 'mava-gems-ios',
-      apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+      projectId: 'your-firebase-project',
+      apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog'
+      collectionPrefix: 'jewel_catalog'
     });
   });
 
   await t.test('1. Document Path Resolution & batchWrite Payload Formatting', async () => {
-    const docPath = CloudSync.getDocumentPath('mava_catalog_items', 'item_999');
+    const docPath = CloudSync.getDocumentPath('jewel_catalog_items', 'item_999');
     assert.equal(
       docPath,
-      'projects/mava-gems-ios/databases/(default)/documents/mava_catalog_items/item_999',
+      'projects/your-firebase-project/databases/(default)/documents/jewel_catalog_items/item_999',
       'Constructs canonical Firestore document path'
     );
   });
@@ -55,9 +55,9 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
 
     try {
       const ops = [
-        { collection: 'mava_catalog_items', id: 'i1', op: 'set', data: { sku: 'MG-01', price: 20000 } },
-        { collection: 'mava_catalog_items', id: 'i2', op: 'set', data: { sku: 'MG-02', price: 35000 } },
-        { collection: 'mava_catalog_items', id: 'i3', op: 'delete' }
+        { collection: 'jewel_catalog_items', id: 'i1', op: 'set', data: { sku: 'MG-01', price: 20000 } },
+        { collection: 'jewel_catalog_items', id: 'i2', op: 'set', data: { sku: 'MG-02', price: 35000 } },
+        { collection: 'jewel_catalog_items', id: 'i3', op: 'delete' }
       ];
 
       const res = await CloudSync.batchWrite(ops);
@@ -81,15 +81,15 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
     assert.equal(CloudSync.getPendingQueueCount(), 0);
 
     // Enqueue first mutation
-    CloudSync.enqueueMutation('mava_catalog_items', 'item_101', { sku: 'MG-101', price: 50000 }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'item_101', { sku: 'MG-101', price: 50000 }, 'set');
     assert.equal(CloudSync.getPendingQueueCount(), 1);
 
     // Enqueue second distinct mutation
-    CloudSync.enqueueMutation('mava_catalog_emeralds', 'em_202', { pudiaNo: 'P-202', carats: 12.5 }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_emeralds', 'em_202', { pudiaNo: 'P-202', carats: 12.5 }, 'set');
     assert.equal(CloudSync.getPendingQueueCount(), 2);
 
     // Deduplicate/Update existing mutation in queue
-    CloudSync.enqueueMutation('mava_catalog_items', 'item_101', { sku: 'MG-101', price: 55000 }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'item_101', { sku: 'MG-101', price: 55000 }, 'set');
     assert.equal(CloudSync.getPendingQueueCount(), 2, 'Maintains deduplicated queue count');
 
     const queue = CloudSync.getPendingQueue();
@@ -112,13 +112,13 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
     try {
       // 4A: setDocument should not throw; should queue mutation and update status to offline
       const testItem = { id: 'offline_piece_1', sku: 'MG-OFF-01', price: 99000 };
-      const saved = await CloudSync.setDocument('mava_catalog_items', 'offline_piece_1', testItem);
+      const saved = await CloudSync.setDocument('jewel_catalog_items', 'offline_piece_1', testItem);
       assert.equal(saved.id, 'offline_piece_1', 'Returns item optimistically');
       assert.equal(CloudSync.status, 'offline');
       assert.equal(CloudSync.getPendingQueueCount(), 1);
 
       // 4B: deleteDocument should queue deletion
-      const deleted = await CloudSync.deleteDocument('mava_catalog_items', 'item_to_remove');
+      const deleted = await CloudSync.deleteDocument('jewel_catalog_items', 'item_to_remove');
       assert.equal(deleted, true);
       assert.equal(CloudSync.getPendingQueueCount(), 2);
 
@@ -132,8 +132,8 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
 
   await t.test('5. Reconnection Drain: drainPendingQueue Commits via batchWrite & Clears Queue', async () => {
     // Populate queue with pending changes
-    CloudSync.enqueueMutation('mava_catalog_items', 'i1', { sku: 'MG-01', price: 100 }, 'set');
-    CloudSync.enqueueMutation('mava_catalog_items', 'i2', null, 'delete');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'i1', { sku: 'MG-01', price: 100 }, 'set');
+    CloudSync.enqueueMutation('jewel_catalog_items', 'i2', null, 'delete');
     assert.equal(CloudSync.getPendingQueueCount(), 2);
 
     const batchCalls = [];
@@ -177,7 +177,7 @@ test('Firestore Atomic Batch Writes & Offline Queue Suite', async (t) => {
       // Create 550 operations (Firestore batch limit is 500)
       const ops = [];
       for (let i = 0; i < 550; i++) {
-        ops.push({ collection: 'mava_catalog_items', id: `piece_${i}`, op: 'set', data: { idx: i } });
+        ops.push({ collection: 'jewel_catalog_items', id: `piece_${i}`, op: 'set', data: { idx: i } });
       }
 
       const res = await CloudSync.batchWrite(ops);

@@ -565,7 +565,7 @@ const JewelrySalesController = {
 
       if (mainItem && (mainItem.id === 'item_1' || !mainItem.name || mainItem.id === 'piece_101')) {
         if (window.DBManager) {
-          await DBManager.deleteItem('mava_catalog_items', mainItem.id);
+          await DBManager.deleteItem('jewel_catalog_items', mainItem.id);
         } else {
           DBManager.database.items = DBManager.database.items.filter(i => i.id !== mainItem.id);
         }
@@ -624,11 +624,11 @@ const JewelrySalesController = {
 
       if (window.DBManager) {
         for (const sid of saleIdsToDelete) {
-          await DBManager.deleteItem('mava_catalog_jewelry_sales', sid);
+          await DBManager.deleteItem('jewel_catalog_jewelry_sales', sid);
         }
-        if (mainItem) await DBManager.saveItem('mava_catalog_items', mainItem);
+        if (mainItem) await DBManager.saveItem('jewel_catalog_items', mainItem);
         for (const memo of updatedMemos) {
-          await DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+          await DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
         }
       } else if (DBManager.database.jewelrySales) {
         const delSet = new Set(saleIdsToDelete);
@@ -1223,7 +1223,7 @@ const JewelrySalesController = {
 
     doc.setFont("georgia", "bold");
     doc.setFontSize(18);
-    doc.text("MAVA GEMS - JEWELRY SALES & DUAL PROFIT LEDGER", 14, 20);
+    doc.text("JEWEL VAULT - JEWELRY SALES & DUAL PROFIT LEDGER", 14, 20);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);

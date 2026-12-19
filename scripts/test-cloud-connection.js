@@ -1,24 +1,24 @@
 #!/usr/bin/env node
 
 /**
- * Diagnostic & Cloud Verification Utility for Mava Gems
+ * Diagnostic & Cloud Verification Utility for Jewel Vault
  * Run with: node scripts/test-cloud-connection.js
  */
 
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'mava-gems-ios';
-const API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc';
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'your-firebase-project';
+const API_KEY = process.env.FIREBASE_API_KEY || 'YOUR_FIREBASE_API_KEY';
 const DATABASE_ID = '(default)';
 const BASE_URL = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 
 async function testConnection() {
   console.log(`\n======================================================`);
-  console.log(`💎 MAVA GEMS CLOUD DATABASE CONNECTIVITY DIAGNOSTIC`);
+  console.log(`💎 JEWEL VAULT CLOUD DATABASE CONNECTIVITY DIAGNOSTIC`);
   console.log(`======================================================`);
   console.log(`• Project ID   : ${PROJECT_ID}`);
   console.log(`• Database     : ${DATABASE_ID}`);
   console.log(`• Target URL   : ${BASE_URL}\n`);
 
-  const testUrl = `${BASE_URL}/mava_catalog_meta?key=${API_KEY}`;
+  const testUrl = `${BASE_URL}/jewel_catalog_meta?key=${API_KEY}`;
 
   try {
     const res = await fetch(testUrl, { method: 'GET' });
@@ -35,7 +35,7 @@ async function testConnection() {
 
       // Perform a write test
       console.log(`\nTesting read/write permissions...`);
-      const writeUrl = `${BASE_URL}/mava_catalog_meta/test_health_check?key=${API_KEY}`;
+      const writeUrl = `${BASE_URL}/jewel_catalog_meta/test_health_check?key=${API_KEY}`;
       const writeRes = await fetch(writeUrl, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -43,7 +43,7 @@ async function testConnection() {
           fields: {
             status: { stringValue: 'HEALTHY' },
             timestamp: { stringValue: new Date().toISOString() },
-            app: { stringValue: 'Mava Gems Stock' }
+            app: { stringValue: 'Jewel Vault Stock' }
           }
         })
       });

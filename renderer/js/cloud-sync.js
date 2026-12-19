@@ -1,5 +1,5 @@
 /**
- * Cloud Synchronization Module for Mava Gems (Option A: Firebase Cloud Firestore)
+ * Cloud Synchronization Module for Jewel Vault (Option A: Firebase Cloud Firestore)
  * 
  * Provides real-time and background synchronization across desktop and mobile devices.
  * Guarantees zero data loss by treating local disk vaults as primary ground truth,
@@ -12,11 +12,11 @@
   // Default configuration derived from GoogleService-Info.plist
   const DEFAULT_CONFIG = {
     enabled: true,
-    projectId: 'mava-gems-ios',
-    apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
-    storageBucket: 'mava-gems-ios.firebasestorage.app',
+    projectId: 'your-firebase-project',
+    apiKey: '',
+    storageBucket: 'your-firebase-project.firebasestorage.app',
     databaseId: '(default)',
-    collectionPrefix: 'mava_catalog',
+    collectionPrefix: 'jewel_catalog',
     autoSyncIntervalMs: 15000, // 15 seconds fast active sync
     fastWatchIntervalMs: 3000, // 3 seconds ultra-lightweight (~200B) change-signal watch
     fastWatchEnabled: true,
@@ -53,12 +53,12 @@
     _snapshotCache: null,
     _lastUserActivity: Date.now(),
     _lastSyncAttempt: Date.now(),
-    STORAGE_KEY_QUEUE: 'mava_offline_sync_queue',
-    STORAGE_KEY_TOMBSTONES: 'mava_offline_tombstones',
-    STORAGE_KEY_SNAPSHOTS: 'mava_sync_snapshots',
-    STORAGE_KEY_LAST_SYNC: 'mava_last_sync_timestamp',
-    STORAGE_KEY_LAST_FULL_SYNC: 'mava_last_full_sync_timestamp',
-    STORAGE_KEY_COL_SYNC: 'mava_collection_sync_timestamps',
+    STORAGE_KEY_QUEUE: 'jv_offline_sync_queue',
+    STORAGE_KEY_TOMBSTONES: 'jv_offline_tombstones',
+    STORAGE_KEY_SNAPSHOTS: 'jv_sync_snapshots',
+    STORAGE_KEY_LAST_SYNC: 'jv_last_sync_timestamp',
+    STORAGE_KEY_LAST_FULL_SYNC: 'jv_last_full_sync_timestamp',
+    STORAGE_KEY_COL_SYNC: 'jv_collection_sync_timestamps',
 
     _isAppBooting() {
       return Boolean(typeof window !== 'undefined' && window.DBManager && window.DBManager._isBooting);
@@ -155,7 +155,7 @@
      */
     _scheduleSyncStateSignal(collectionName) {
       if (!collectionName || !this.isEnabled()) return;
-      const prefix = this.config.collectionPrefix || 'mava_catalog';
+      const prefix = this.config.collectionPrefix || 'jewel_catalog';
       if (collectionName === `${prefix}_presence` || collectionName === `${prefix}_meta`) return;
       if (typeof setTimeout === 'undefined') return;
 
@@ -178,7 +178,7 @@
 
     async publishSyncSignal(collectionsList = []) {
       if (!this.isEnabled()) return false;
-      const prefix = this.config.collectionPrefix || 'mava_catalog';
+      const prefix = this.config.collectionPrefix || 'jewel_catalog';
       const nowIso = new Date().toISOString();
       const deviceId = (this.presence && this.presence.deviceId) || 'unknown';
 
@@ -231,7 +231,7 @@
 
       this._fastWatchInFlight = true;
       try {
-        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        const prefix = this.config.collectionPrefix || 'jewel_catalog';
         const baseUrl = this.getBaseUrl();
         const apiKey = this.config.apiKey ? `?key=${encodeURIComponent(this.config.apiKey)}` : '';
         const url = `${baseUrl}/${encodeURIComponent(`${prefix}_meta`)}/sync_state${apiKey}`;
@@ -348,7 +348,7 @@
     loadConfig() {
       try {
         if (typeof localStorage !== 'undefined') {
-          const saved = localStorage.getItem('mava_cloud_sync_config');
+          const saved = localStorage.getItem('jv_cloud_sync_config');
           if (saved) {
             const parsed = JSON.parse(saved);
             this.config = { ...DEFAULT_CONFIG, ...parsed };
@@ -366,7 +366,7 @@
       try {
         this.config = { ...this.config, ...newConfig };
         if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('mava_cloud_sync_config', JSON.stringify(this.config));
+          localStorage.setItem('jv_cloud_sync_config', JSON.stringify(this.config));
         }
         this.updateStatus('idle', 'Configuration updated');
       } catch (e) {
@@ -1001,7 +1001,7 @@
           if (op.op === 'delete') {
             this.removeDocSnapshot(op.id, op.collection);
             this._scheduleSyncStateSignal(op.collection);
-            this._scheduleSyncStateSignal(`${this.config.collectionPrefix || 'mava_catalog'}_deletions`);
+            this._scheduleSyncStateSignal(`${this.config.collectionPrefix || 'jewel_catalog'}_deletions`);
             return;
           }
           if (op.data) {
@@ -1161,7 +1161,7 @@
     notifyQueueChanged() {
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         try {
-          window.dispatchEvent(new CustomEvent('mava:queue-changed', {
+          window.dispatchEvent(new CustomEvent('jv:queue-changed', {
             detail: { count: this.getPendingQueueCount() }
           }));
         } catch (_) {}
@@ -1344,7 +1344,7 @@
         }
 
         // Notify sibling devices via debounced ~200B watermark so they pull within seconds
-        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        const prefix = this.config.collectionPrefix || 'jewel_catalog';
         if (collectionName === `${prefix}_meta` && docId === 'settings') {
           this._scheduleSyncStateSignal(`${prefix}_settings`);
         } else {
@@ -1421,7 +1421,7 @@
           }).catch(() => {
             this.enqueueTombstone(collectionName, docId);
           });
-          const prefix = this.config.collectionPrefix || 'mava_catalog';
+          const prefix = this.config.collectionPrefix || 'jewel_catalog';
           this._scheduleSyncStateSignal(collectionName);
           this._scheduleSyncStateSignal(`${prefix}_deletions`);
           return true;
@@ -1445,7 +1445,7 @@
      */
     async recordRemoteDeletion(collectionName, docId, deletedAtIso = null) {
       try {
-        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        const prefix = this.config.collectionPrefix || 'jewel_catalog';
         const delCol = `${prefix}_deletions`;
         const delDocId = `${collectionName}__${docId}`;
         const baseUrl = this.getBaseUrl();
@@ -1476,7 +1476,7 @@
      */
     async removeRemoteDeletion(collectionName, docId) {
       try {
-        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        const prefix = this.config.collectionPrefix || 'jewel_catalog';
         const delCol = `${prefix}_deletions`;
         const delDocId = `${collectionName}__${docId}`;
         const baseUrl = this.getBaseUrl();
@@ -1643,7 +1643,7 @@
             this.updateStatus('error', 'Authentication error (401): Cloud credentials rejected');
             if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
               try {
-                window.dispatchEvent(new CustomEvent('mava:cloud-auth-error', {
+                window.dispatchEvent(new CustomEvent('jv:cloud-auth-error', {
                   detail: { status: 401, url }
                 }));
               } catch (_) {}
@@ -1936,7 +1936,7 @@
         }
       } catch (_) {}
 
-      const prefix = this.config.collectionPrefix || 'mava_catalog';
+      const prefix = this.config.collectionPrefix || 'jewel_catalog';
       // Interleave heavy image collections (_items, _emeralds) with lightweight collections
       // so full sync batches never compete for 25+ MB simultaneously on mobile connections.
       const collections = [
@@ -2371,7 +2371,7 @@
           }
           if (typeof window.dispatchEvent === 'function') {
             try {
-              window.dispatchEvent(new CustomEvent('mava:cloud-synced', {
+              window.dispatchEvent(new CustomEvent('jv:cloud-synced', {
                 detail: { updated: anyUpdates, timestamp: syncStartTime }
               }));
             } catch (_) {}
@@ -2655,7 +2655,7 @@
         this.realtime.reconnectTimeout = null;
       }
 
-      const prefix = collectionPrefix || 'mava_catalog';
+      const prefix = collectionPrefix || 'jewel_catalog';
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       this.realtime.abortController = controller;
 
@@ -2885,10 +2885,10 @@
           }
         }
         if (typeof window.dispatchEvent === 'function') {
-          window.dispatchEvent(new CustomEvent('mava:record-updated', {
+          window.dispatchEvent(new CustomEvent('jv:record-updated', {
             detail: { collection: collectionName, id: docId, isDelete, data: dataObj }
           }));
-          window.dispatchEvent(new CustomEvent('mava:cloud-synced', {
+          window.dispatchEvent(new CustomEvent('jv:cloud-synced', {
             detail: { updated: true, realTime: true, timestamp: new Date().toISOString() }
           }));
         }
@@ -2909,9 +2909,9 @@
       init(staffName = null) {
         if (!this.deviceId) {
           try {
-            this.deviceId = (typeof localStorage !== 'undefined' && localStorage.getItem('mava_device_id')) ||
+            this.deviceId = (typeof localStorage !== 'undefined' && localStorage.getItem('jv_device_id')) ||
               `dev_${Math.random().toString(36).substr(2, 9)}`;
-            if (typeof localStorage !== 'undefined') localStorage.setItem('mava_device_id', this.deviceId);
+            if (typeof localStorage !== 'undefined') localStorage.setItem('jv_device_id', this.deviceId);
           } catch (_) {
             this.deviceId = `dev_${Date.now()}`;
           }
@@ -2942,7 +2942,7 @@
           activeSku: this.activeSku,
           lastSeen: new Date().toISOString()
         };
-        const prefix = CloudSync.config.collectionPrefix || 'mava_catalog';
+        const prefix = CloudSync.config.collectionPrefix || 'jewel_catalog';
         try {
           await CloudSync.setDocument(`${prefix}_presence`, this.deviceId, payload);
         } catch (_) {}
@@ -2950,7 +2950,7 @@
 
       async pollPresence() {
         if (!CloudSync.isEnabled()) return [];
-        const prefix = CloudSync.config.collectionPrefix || 'mava_catalog';
+        const prefix = CloudSync.config.collectionPrefix || 'jewel_catalog';
         try {
           const records = await CloudSync.listDocuments(`${prefix}_presence`);
           const now = Date.now();
@@ -2967,7 +2967,7 @@
           }
 
           if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-            window.dispatchEvent(new CustomEvent('mava:presence-changed', { detail: { online: active } }));
+            window.dispatchEvent(new CustomEvent('jv:presence-changed', { detail: { online: active } }));
           }
           return active;
         } catch (_) {

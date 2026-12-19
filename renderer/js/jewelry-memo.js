@@ -35,7 +35,7 @@ const JewelryMemoController = {
     // granular cloud sync with optimistic concurrency and deduplication.
     if (typeof window !== 'undefined' && window.DBManager) return;
     if (!window.CloudSync || !window.CloudSync.isEnabled()) return;
-    const col = 'mava_catalog_jewelry_memos';
+    const col = 'jewel_catalog_jewelry_memos';
     try {
       if (isDelete) {
         const id = memoId || (memo && memo.id);
@@ -171,7 +171,7 @@ const JewelryMemoController = {
     let cloudMax = 0;
     try {
       if (window.CloudSync && window.CloudSync.isEnabled()) {
-        const cloudMemos = await window.CloudSync.listDocuments('mava_catalog_jewelry_memos');
+        const cloudMemos = await window.CloudSync.listDocuments('jewel_catalog_jewelry_memos');
         if (Array.isArray(cloudMemos)) {
           const cloudNums = cloudMemos.map(m => {
             const match = (m.memoNumber || '').match(/JM-(\d+)/);
@@ -762,7 +762,7 @@ const JewelryMemoController = {
 
       // Save & push the memo FIRST so remote devices (iOS) receive the memo before Issued item updates
       const memoPushPromise = window.DBManager
-        ? DBManager.saveItem('mava_catalog_jewelry_memos', memo, { awaitCloud: true })
+        ? DBManager.saveItem('jewel_catalog_jewelry_memos', memo, { awaitCloud: true })
         : Promise.resolve(true);
 
       DBManager.addLog(
@@ -805,7 +805,7 @@ const JewelryMemoController = {
               itemsToPush.push(mainItem);
             }
           });
-          await Promise.all(itemsToPush.map(mi => DBManager.saveItem('mava_catalog_items', mi, { awaitCloud: true })));
+          await Promise.all(itemsToPush.map(mi => DBManager.saveItem('jewel_catalog_items', mi, { awaitCloud: true })));
         }
       } catch (err) {
         UI.showToast(err.message, true);
@@ -910,7 +910,7 @@ const JewelryMemoController = {
     if (!DBManager.database.jewelryMemos) DBManager.database.jewelryMemos = [];
     let memoPushPromise = Promise.resolve(true);
     if (window.DBManager) {
-      memoPushPromise = DBManager.saveItem('mava_catalog_jewelry_memos', memo, { awaitCloud: true });
+      memoPushPromise = DBManager.saveItem('jewel_catalog_jewelry_memos', memo, { awaitCloud: true });
     } else {
       DBManager.database.jewelryMemos.push(memo);
     }
@@ -931,7 +931,7 @@ const JewelryMemoController = {
       await memoPushPromise;
       if (window.DBManager && issuedMainItems.length > 0) {
         await Promise.all(issuedMainItems.map(item =>
-          DBManager.saveItem('mava_catalog_items', item, { awaitCloud: true })
+          DBManager.saveItem('jewel_catalog_items', item, { awaitCloud: true })
         ));
       }
     } catch (err) {
@@ -1280,7 +1280,7 @@ const JewelryMemoController = {
     const party = memo.personName || memo.customerName || memo.brokerName || 'Sir/Madam';
 
     const message =
-      `*MAVA GEMS — JEWELRY MEMO RETURN REMINDER*
+      `*JEWEL VAULT — JEWELRY MEMO RETURN REMINDER*
 
 Namaste ${party},
 This is a gentle reminder regarding Finished Jewelry Approval Memo *#${memo.memoNumber}* dated *${dateFmt}* (${daysOpen} day${daysOpen === 1 ? '' : 's'} open).
@@ -1292,7 +1292,7 @@ ${lines.join('\n')}
 Kindly provide a client update or arrange for the return of the pieces.
 
 Thank you,
-*Mava Gems*`;
+*Jewel Vault*`;
 
     UI.openWhatsAppReminderModal({
       partyName: party,
@@ -1303,7 +1303,7 @@ Thank you,
       onSavePhone: (phone) => {
         memo.brokerPhone = phone;
         memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
         this._pushToCloud(memo);
         DBManager.saveVault();
       }
@@ -1345,13 +1345,13 @@ Thank you,
         if (restoredItems.length > 0) {
           DBManager.resequenceJewelrySno();
           if (window.DBManager) {
-            restoredItems.forEach(mi => DBManager.saveItem('mava_catalog_items', mi));
+            restoredItems.forEach(mi => DBManager.saveItem('jewel_catalog_items', mi));
           }
         }
 
         // Delete memo from storage (via DBManager.deleteItem first so indexes and cloud tombstones stay clean)
         if (window.DBManager) {
-          await DBManager.deleteItem('mava_catalog_jewelry_memos', memoId);
+          await DBManager.deleteItem('jewel_catalog_jewelry_memos', memoId);
         } else {
           DBManager.database.jewelryMemos = (DBManager.database.jewelryMemos || []).filter(m => m.id !== memoId);
         }
@@ -1409,7 +1409,7 @@ Thank you,
 
       DBManager.resequenceJewelrySno();
       if (mainItem && window.DBManager) {
-        DBManager.saveItem('mava_catalog_items', mainItem);
+        DBManager.saveItem('jewel_catalog_items', mainItem);
       }
 
       // Check if all items in memo are resolved
@@ -1423,7 +1423,7 @@ Thank you,
           .reduce((sum, it) => sum + (Number(it.sellingPrice) || 0), 0);
       }
       memo.updatedAt = nowIso;
-      if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
 
       DBManager.addLog(
         'EDIT', memo.id, `Jewelry Memo ${memo.memoNumber}`,
@@ -1755,12 +1755,12 @@ Thank you,
           memo.closedAt = nowIso;
         }
         memo.updatedAt = nowIso;
-        if (window.DBManager) await DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+        if (window.DBManager) await DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
         this._pushToCloud(memo);
       }
 
       if (window.DBManager) {
-        await DBManager.saveItem('mava_catalog_jewelry_sales', existingSale);
+        await DBManager.saveItem('jewel_catalog_jewelry_sales', existingSale);
       } else if (!DBManager.database.jewelrySales.includes(existingSale)) {
         DBManager.database.jewelrySales.push(existingSale);
       }
@@ -1774,7 +1774,7 @@ Thank you,
         mainItem.soldBroker = brokerName;
         mainItem.activeSaleId = existingSale.id;
         mainItem.updatedAt = nowIso;
-        if (window.DBManager) await DBManager.saveItem('mava_catalog_items', mainItem);
+        if (window.DBManager) await DBManager.saveItem('jewel_catalog_items', mainItem);
       }
 
       DBManager.addLog(
@@ -1811,7 +1811,7 @@ Thank you,
     );
     for (const dup of staleDuplicates) {
       if (window.DBManager) {
-        await DBManager.deleteItem('mava_catalog_jewelry_sales', dup.id);
+        await DBManager.deleteItem('jewel_catalog_jewelry_sales', dup.id);
       } else {
         DBManager.database.jewelrySales = DBManager.database.jewelrySales.filter(x => x.id !== dup.id);
       }
@@ -1900,10 +1900,10 @@ Thank you,
           .reduce((sum, it) => sum + (Number(it.sellingPrice) || 0), 0);
       }
       resolvedMemo.updatedAt = nowIso;
-      if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_memos', resolvedMemo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_memos', resolvedMemo);
     }
 
-    if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_sales', saleRecord);
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_sales', saleRecord);
 
     // Mark item as Sold in main catalog
     if (mainItem) {
@@ -1921,7 +1921,7 @@ Thank you,
     // Resequence remaining active inventory serial numbers before pushing sold item
     DBManager.resequenceJewelrySno();
     if (mainItem && window.DBManager) {
-      DBManager.saveItem('mava_catalog_items', mainItem);
+      DBManager.saveItem('jewel_catalog_items', mainItem);
     }
 
     DBManager.addLog(
@@ -1983,13 +1983,13 @@ Thank you,
       // Resequence remaining active inventory serial numbers before syncing items
       DBManager.resequenceJewelrySno();
       if (window.DBManager) {
-        returnedMainItems.forEach(mi => DBManager.saveItem('mava_catalog_items', mi));
+        returnedMainItems.forEach(mi => DBManager.saveItem('jewel_catalog_items', mi));
       }
 
       memo.status = 'closed';
       memo.closedAt = nowIso;
       memo.updatedAt = nowIso;
-      if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
 
       DBManager.addLog(
         'EDIT', memo.id, `Jewelry Memo ${memo.memoNumber}`,
@@ -2238,7 +2238,7 @@ Thank you,
         createdAt: nowIso,
         updatedAt: nowIso
       };
-      if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_sales', saleRecord);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_sales', saleRecord);
 
       if (mainItem) {
         mainItem.status = 'Sold';
@@ -2260,7 +2260,7 @@ Thank you,
     // Resequence remaining active inventory serial numbers before syncing sold items
     DBManager.resequenceJewelrySno();
     if (window.DBManager) {
-      soldMainItems.forEach(mi => DBManager.saveItem('mava_catalog_items', mi));
+      soldMainItems.forEach(mi => DBManager.saveItem('jewel_catalog_items', mi));
     }
 
     // Check if all items in memo are resolved
@@ -2274,7 +2274,7 @@ Thank you,
         .reduce((sum, it) => sum + (Number(it.sellingPrice) || 0), 0);
     }
     memo.updatedAt = nowIso;
-    if (window.DBManager) DBManager.saveItem('mava_catalog_jewelry_memos', memo);
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_jewelry_memos', memo);
     this._pushToCloud(memo);
 
     DBManager.addLog(
@@ -2316,7 +2316,7 @@ Thank you,
     // Receipt header
     doc.setFont("georgia", "bold");
     doc.setFontSize(18);
-    doc.text("MAVA GEMS - JEWELRY MEMO RECEIPT", 14, 25);
+    doc.text("JEWEL VAULT - JEWELRY MEMO RECEIPT", 14, 25);
 
     let dateFmt = '—';
     if (memo.date) {

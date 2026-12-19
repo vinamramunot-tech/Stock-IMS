@@ -1,5 +1,5 @@
 /**
- * Biometric Authentication & Face ID Security Controller for Mava Gems
+ * Biometric Authentication & Face ID Security Controller for Jewel Vault
  * Enforces native iOS Face ID security protocols, App Switcher confidentiality protection,
  * instant automatic launch lock with zero buttons, automatic background resume security,
  * one-time onboarding prompt for new/updated users, and Settings toggle verification.
@@ -131,7 +131,7 @@ const BiometricAuth = {
     if (lockScreen) {
       lockScreen.addEventListener('click', () => {
         if (!this.isCurrentlyAuthenticating && this.isFaceIdEnabled()) {
-          this.authenticateAndUnlock("Authenticate to access Mava Gems");
+          this.authenticateAndUnlock("Authenticate to access Jewel Vault");
         }
       });
     }
@@ -251,7 +251,7 @@ const BiometricAuth = {
    * Directly invokes Apple's LocalAuthentication framework via Capacitor
    */
   async authenticate(options = {}) {
-    const reason = options.reason || "Authenticate to access Mava Gems Vault";
+    const reason = options.reason || "Authenticate to access Jewel Vault Vault";
 
     // 1. Native iOS Capacitor on iPhone
     if (window.Capacitor) {
@@ -299,7 +299,7 @@ const BiometricAuth = {
 
     // Auto-fire Face ID immediately on launch with zero buttons
     setTimeout(async () => {
-      await this.authenticateAndUnlock("Authenticate to access Mava Gems");
+      await this.authenticateAndUnlock("Authenticate to access Jewel Vault");
     }, 150);
   },
 
@@ -409,7 +409,7 @@ const BiometricAuth = {
    */
   async handleTestPrompt() {
     const res = await this.authenticate({
-      reason: "Testing Face ID authentication for Mava Gems"
+      reason: "Testing Face ID authentication for Jewel Vault"
     });
     if (res.success) {
       UI.showToast("Face ID verification succeeded!");
@@ -487,7 +487,7 @@ const BiometricAuth = {
       statusEl.textContent = "Authenticating with Face ID...";
     }
     setTimeout(() => {
-      this.authenticateAndUnlock("Authenticate to resume Mava Gems");
+      this.authenticateAndUnlock("Authenticate to resume Jewel Vault");
     }, 150);
   }
 };

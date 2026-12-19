@@ -263,7 +263,7 @@ const Startup = {
       });
 
       // Also listen to direct queue-changed events
-      window.addEventListener('mava:queue-changed', (e) => {
+      window.addEventListener('jv:queue-changed', (e) => {
         const count = e && e.detail ? e.detail.count : 0;
         const badgePending = document.getElementById('cloud-header-pending-count');
         const popoverQueue = document.getElementById('cloud-popover-queue-count');
@@ -307,7 +307,7 @@ const Startup = {
 
     if (window.DBManager) DBManager._isBooting = true;
     try {
-      let activePath = 'mava_gems_stock.db';
+      let activePath = 'jewel_vault_stock.db';
       if (window.electronAPI && typeof window.electronAPI.getLastDbPath === 'function') {
         const saved = await window.electronAPI.getLastDbPath();
         if (saved && String(saved).trim().length > 0) {
@@ -328,13 +328,13 @@ const Startup = {
       }
 
       // On new installation, automatically initialize local vault and hydrate from cloud
-      await DBManager.initVault(activePath || 'mava_gems_stock.db');
-      await this.bootstrapDatabase(activePath || 'mava_gems_stock.db');
+      await DBManager.initVault(activePath || 'jewel_vault_stock.db');
+      await this.bootstrapDatabase(activePath || 'jewel_vault_stock.db');
     } catch (err) {
       console.warn("AutoBoot recovering seamlessly:", err);
       try {
-        await DBManager.initVault('mava_gems_stock.db');
-        await this.bootstrapDatabase('mava_gems_stock.db');
+        await DBManager.initVault('jewel_vault_stock.db');
+        await this.bootstrapDatabase('jewel_vault_stock.db');
       } catch (e) {
         console.error("Critical boot recovery failure:", e);
       }
@@ -430,7 +430,7 @@ const Startup = {
           window.UI.prompt(
             "Create New Database",
             "Enter a name for your new database file:",
-            "mava_gems_stock.db",
+            "jewel_vault_stock.db",
             async (dbName) => {
               if (!dbName) return;
               dbName = dbName.trim();
@@ -441,9 +441,9 @@ const Startup = {
             }
           );
         } else {
-          let dbName = prompt("Enter a name for your new database file:\n(e.g. mava_gems_stock.db)", "mava_gems_stock.db");
+          let dbName = prompt("Enter a name for your new database file:\n(e.g. jewel_vault_stock.db)", "jewel_vault_stock.db");
           if (dbName === null) return;
-          dbName = (dbName || "mava_gems_stock.db").trim();
+          dbName = (dbName || "jewel_vault_stock.db").trim();
           if (!dbName.endsWith('.db') && !dbName.endsWith('.json')) {
             dbName += '.db';
           }
@@ -590,7 +590,7 @@ const Startup = {
         const settingsPath = document.getElementById('settings-vault-path');
         if (settingsPath) settingsPath.textContent = customPath;
         const launcherDb = document.getElementById('launcher-db-path-text');
-        if (launcherDb) launcherDb.textContent = 'Synchronized (mava-gems-ios)';
+        if (launcherDb) launcherDb.textContent = 'Synchronized (your-firebase-project)';
         
         UI.showToast("Catalog synchronized successfully!");
         if (window.App && window.App.dirtyTabs) {
@@ -626,8 +626,8 @@ const Startup = {
     } catch (err) {
       console.warn("Vault load failure, auto-recovering with default cloud-backed vault:", err.message);
       try {
-        await DBManager.initVault('mava_gems_stock.db');
-        const retry = await DBManager.loadVault('mava_gems_stock.db');
+        await DBManager.initVault('jewel_vault_stock.db');
+        const retry = await DBManager.loadVault('jewel_vault_stock.db');
         if (retry && retry.success) {
           this.hideStartupScreen();
           if (window.App && typeof window.App.refreshAllDisplays === 'function') {

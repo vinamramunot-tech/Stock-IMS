@@ -2185,19 +2185,19 @@ const EmeraldController = {
           });
           if (changed) {
             memo.updatedAt = updatedPudia.updatedAt;
-            DBManager.saveItem('mava_catalog_emerald_memos', memo);
+            DBManager.saveItem('jewel_catalog_emerald_memos', memo);
           }
         });
 
         DBManager.addLog("EDIT", updatedPudia.id, `Emerald (${shapes.join(', ')})`, summary, changes);
-        await DBManager.saveItem('mava_catalog_emeralds', updatedPudia);
+        await DBManager.saveItem('jewel_catalog_emeralds', updatedPudia);
         UI.showToast("Emerald stock updated successfully!");
       } else {
         // Add flow (could be 1 or multiple!)
         for (const p of savedPudias) {
           const shapes = p.shape.split(', ').filter(Boolean);
           DBManager.addLog("ADD", p.id, `Emerald (${shapes.join(', ')})`, `Added new emerald stock: ${shapes.join(', ')} (${p.weight}ct)`, []);
-          await DBManager.saveItem('mava_catalog_emeralds', p);
+          await DBManager.saveItem('jewel_catalog_emeralds', p);
         }
         UI.showToast(`Successfully added ${savedPudias.length} Pudia(s) to Group "${group}"!`);
       }
@@ -2226,7 +2226,7 @@ const EmeraldController = {
         try {
           DBManager.addLog("DELETE", emerald.id, "Emerald", `Deleted emerald stock entry (${shapes}, ${weight}ct)`, []);
 
-          await DBManager.deleteItem('mava_catalog_emeralds', emerald.id);
+          await DBManager.deleteItem('jewel_catalog_emeralds', emerald.id);
 
           UI.showToast("Emerald deleted from stock.");
 
@@ -2288,7 +2288,7 @@ const EmeraldController = {
         const deletedCount = deletedIds.length;
 
         if (window.DBManager) {
-          deletedIds.forEach(id => DBManager.deleteItem('mava_catalog_emeralds', id));
+          deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
         } else {
           DBManager.database.emeralds = DBManager.database.emeralds.filter(e => resolveGroup(e) !== groupName);
         }
@@ -2329,7 +2329,7 @@ const EmeraldController = {
         const deletedCount = deletedIds.length;
 
         if (window.DBManager) {
-          deletedIds.forEach(id => DBManager.deleteItem('mava_catalog_emeralds', id));
+          deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
         } else {
           DBManager.database.emeralds = DBManager.database.emeralds.filter(e => !(resolveGroup(e) === groupName && resolveGrade(e) === gradeName));
         }
@@ -2504,7 +2504,7 @@ const EmeraldController = {
 
     let html = `
       <div class="print-header">
-        <h1>Mava Gems &mdash; Emerald Stock Report</h1>
+        <h1>Jewel Vault &mdash; Emerald Stock Report</h1>
         <div class="meta-row">
           <div><strong>Generated:</strong> ${new Date().toLocaleString()}</div>
           <div><strong>Selection Details:</strong> Hand-selected ${filtered.length} stock item(s) to print.</div>
@@ -2664,7 +2664,7 @@ const EmeraldController = {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
       doc.setTextColor(0);
-      doc.text('MAVA GEMS \u2014 EMERALD STOCK REPORT', MARGIN, 14);
+      doc.text('JEWEL VAULT \u2014 EMERALD STOCK REPORT', MARGIN, 14);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
       doc.setTextColor(100);
@@ -3254,7 +3254,7 @@ const EmeraldController = {
             ctx.fillStyle = '#000000';
             ctx.font = `bold ${Math.round(26 * scale)}px Georgia, serif`;
             ctx.textAlign = 'right';
-            ctx.fillText('MAVA GEMS', brandX, brandY);
+            ctx.fillText('JEWEL VAULT', brandX, brandY);
           }
 
           ctx.fillStyle = '#FFFFFF';
@@ -3279,7 +3279,7 @@ const EmeraldController = {
             ctx.fillStyle = '#D4AF37';
             ctx.font = 'bold 44px Georgia, serif';
             ctx.textAlign = 'center';
-            ctx.fillText('MAVA GEMS', 400, 130);
+            ctx.fillText('JEWEL VAULT', 400, 130);
           } else {
             ctx.fillStyle = '#FFFFFF';
             ctx.font = 'bold 26px Georgia, serif';
@@ -3597,7 +3597,7 @@ const EmeraldController = {
             ctx.fillStyle = '#000000';
             ctx.font = `bold ${Math.round(26 * scale)}px Georgia, serif`;
             ctx.textAlign = 'right';
-            ctx.fillText('MAVA GEMS', self.shareCoords.brandX, self.shareCoords.brandY);
+            ctx.fillText('JEWEL VAULT', self.shareCoords.brandX, self.shareCoords.brandY);
           }
 
           // Draw white sharp box with a thin black border
@@ -3625,7 +3625,7 @@ const EmeraldController = {
             ctx.fillStyle = '#D4AF37';
             ctx.font = 'bold 44px Georgia, serif';
             ctx.textAlign = 'center';
-            ctx.fillText('MAVA GEMS', 400, 130);
+            ctx.fillText('JEWEL VAULT', 400, 130);
           } else {
             ctx.fillStyle = '#FFFFFF';
             ctx.font = 'bold 26px Georgia, serif';
@@ -3728,7 +3728,7 @@ const EmeraldController = {
         if (includeBrand && self.shareCoords.brandX !== null) {
           const ctx2d = canvas.getContext('2d');
           ctx2d.font = `bold ${Math.round(26 * scale)}px Georgia, serif`;
-          const brandWidth = ctx2d.measureText('MAVA GEMS').width;
+          const brandWidth = ctx2d.measureText('JEWEL VAULT').width;
           const brandHeight = 26 * scale;
 
           if (x >= self.shareCoords.brandX - brandWidth && x <= self.shareCoords.brandX &&
@@ -3781,7 +3781,7 @@ const EmeraldController = {
           if (includeBrand && self.shareCoords.brandX !== null) {
             const ctx2d = canvas.getContext('2d');
             ctx2d.font = `bold ${Math.round(26 * scale)}px Georgia, serif`;
-            const brandWidth = ctx2d.measureText('MAVA GEMS').width;
+            const brandWidth = ctx2d.measureText('JEWEL VAULT').width;
             const brandHeight = 26 * scale;
             if (x >= self.shareCoords.brandX - brandWidth && x <= self.shareCoords.brandX &&
               y >= self.shareCoords.brandY - brandHeight && y <= self.shareCoords.brandY + 10 * scale) {
@@ -4262,12 +4262,12 @@ const EmeraldController = {
       DBManager.database.emeralds[parentIndex].sizes = parentSizes;
       DBManager.database.emeralds[parentIndex].weight = remParentWeight;
       DBManager.database.emeralds[parentIndex].updatedAt = new Date().toISOString();
-      if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', DBManager.database.emeralds[parentIndex]);
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', DBManager.database.emeralds[parentIndex]);
     }
 
     // Add child to database
     DBManager.database.emeralds.push(childItem);
-    if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', childItem);
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', childItem);
 
     // Audit logs
     DBManager.addLog("SPLIT", parent.id, `Emerald Pudia #${parent.color}`, `Split ${splitCarats.toFixed(2)} cts into child Pudia #${childColor} (${childStockType})`, []);
@@ -4549,14 +4549,14 @@ const EmeraldController = {
       const selectedIdSet = this.activeMergeSelectedIds;
       selected.forEach(src => {
         DBManager.addLog("MERGE_ARCHIVE", src.id, `Emerald Pudia #${src.color}`, `Merged into new Pudia #${destColor} (${destGroup})`, []);
-        if (window.DBManager) DBManager.deleteItem('mava_catalog_emeralds', src.id);
+        if (window.DBManager) DBManager.deleteItem('jewel_catalog_emeralds', src.id);
       });
       DBManager.database.emeralds = DBManager.database.emeralds.filter(e => !selectedIdSet.has(e.id));
     }
 
     // Add merged item to database
     DBManager.database.emeralds.push(mergedItem);
-    if (window.DBManager) DBManager.saveItem('mava_catalog_emeralds', mergedItem);
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', mergedItem);
 
     // Audit log
     DBManager.addLog("MERGE", mergedItem.id, `Emerald Pudia #${destColor}`, `Merged ${selected.length} lots (${selected.map(e => '#' + e.color).join(', ')}) into Pudia #${destColor} (${totalCarats.toFixed(2)} cts @ ₹${destPrice}/ct)`, []);

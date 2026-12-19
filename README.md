@@ -1,4 +1,4 @@
-# Mava Gems - Stock Management System
+# Jewel Vault - Stock Management System
 
 A premium, highly secure, and fully self-contained offline-first native desktop application engineered using **Tauri** and **Rust** for macOS and Windows to manage jewelry inventory stock, evaluate real-time gold component valuations, track multi-stone gem components, and log precise audit trails.
 
@@ -11,7 +11,7 @@ Designed with a high-contrast **Stark Light Luxury aesthetic** (ivory eggshell p
 ### 📂 Dynamic Database Setup & Custom Pathing
 - **Startup Onboarding Selection**: On first launch (or if disconnected), the application boots into a luxury onboarding setup dashboard with exactly **two actions**:
   1. **Create New Database**: Prompts a save dialog to select exactly where to initialize a fresh, clean database file on your system.
-  2. **Open Existing Database**: Prompts a file selector dialog to connect an existing Mava Gems inventory file.
+  2. **Open Existing Database**: Prompts a file selector dialog to connect an existing Jewel Vault inventory file.
 - **Smart Session Persistence**: Once a database is loaded or created, a lightweight configuration file (`app_config.json`) is created locally to remember its path. Subsequent launches bypass the setup screen and boot straight into your inventory catalog in under a second!
 - **Database Connection Switcher**: Located in Vault Settings, you can click "Disconnect / Switch Database..." to safely disconnect the active catalog and return to the onboarding setup dashboard to connect or create a different file at any time.
 
@@ -74,7 +74,7 @@ cargo --version
 
 ## 🚀 Running Locally
 
-Follow these quick steps to install and start Mava Gems on your machine:
+Follow these quick steps to install and start Jewel Vault on your machine:
 
 ### 1. Clone the Repository
 ```bash
@@ -115,9 +115,9 @@ To build and sign the Android release package locally:
 
 ### 1. Requirements
 - **Android SDK**: Install Android Studio and command-line tools. The signing script expects the SDK to be located at `~/Library/Android/sdk` (macOS).
-- **Keystore**: A keystore file `mava-gems-stock.keystore` is required in the root directory. If you do not have one, you can generate it using:
+- **Keystore**: A keystore file `jewel-vault.keystore` is required in the root directory. If you do not have one, you can generate it using:
   ```bash
-  keytool -genkey -v -keystore mava-gems-stock.keystore -alias mava-gems-key -keyalg RSA -keysize 2048 -validity 10000
+  keytool -genkey -v -keystore jewel-vault.keystore -alias jewel-vault-key -keyalg RSA -keysize 2048 -validity 10000
   ```
 
 ### 2. Build and Sign Command
@@ -133,14 +133,14 @@ During execution, the script will prompt you for your Keystore password and Key 
 You can automate the process and bypass interactive password prompts by exporting the following environment variables before running the build command:
 
 ```bash
-export ANDROID_KEYSTORE_PATH="mava-gems-stock.keystore"
-export ANDROID_KEY_ALIAS="mava-gems-key"
+export ANDROID_KEYSTORE_PATH="jewel-vault.keystore"
+export ANDROID_KEY_ALIAS="jewel-vault-key"
 export ANDROID_KEYSTORE_PASSWORD="your-keystore-password"
 export ANDROID_KEY_PASSWORD="your-key-password" # Omit or leave empty if same as keystore password
 ```
 
 The final signed APK will be generated at:
-`dist-android/mava-gems-stock-android-v<VERSION>.apk`
+`dist-android/jewel-vault-android-v<VERSION>.apk`
 
 ---
 

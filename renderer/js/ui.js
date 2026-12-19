@@ -1,5 +1,5 @@
 /**
- * UI Components & Form Lifecycle Manager for Mava Gems
+ * UI Components & Form Lifecycle Manager for Jewel Vault
  */
 
 const UI = {
@@ -200,7 +200,7 @@ const UI = {
     if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
       try {
         await window.__TAURI__.core.invoke('native_alert', {
-          title: options.title || 'Mava Gems',
+          title: options.title || 'Jewel Vault',
           message: String(message || '')
         });
         return;
@@ -215,7 +215,7 @@ const UI = {
       if (plugin && typeof plugin.alert === 'function') {
         try {
           await plugin.alert({
-            title: options.title || 'Mava Gems',
+            title: options.title || 'Jewel Vault',
             message: String(message || ''),
             buttonText: options.buttonText || 'OK'
           });

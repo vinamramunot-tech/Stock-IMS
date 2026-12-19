@@ -53,15 +53,15 @@ fi
 echo -e "Found unsigned APK: ${YELLOW}$UNSIGNED_APK${CLEAR}"
 
 # 3. Prompt for Keystore Details (use defaults or env vars if present)
-KEYSTORE_PATH=${ANDROID_KEYSTORE_PATH:-"mava-gems-stock.keystore"}
-KEY_ALIAS=${ANDROID_KEY_ALIAS:-"mava-gems-key"}
+KEYSTORE_PATH=${ANDROID_KEYSTORE_PATH:-"jewel-vault.keystore"}
+KEY_ALIAS=${ANDROID_KEY_ALIAS:-"jewel-vault-key"}
 
 if [ ! -f "$KEYSTORE_PATH" ]; then
   echo -e "${YELLOW}Keystore file '$KEYSTORE_PATH' not found in the project root.${CLEAR}"
   read -p "Enter path to your keystore file: " KEYSTORE_PATH
   if [ ! -f "$KEYSTORE_PATH" ]; then
     echo -e "${RED}Error: Keystore file not found at '$KEYSTORE_PATH'.${CLEAR}"
-    echo "To generate one, run: keytool -genkey -v -keystore mava-gems-stock.keystore -alias mava-gems-key -keyalg RSA -keysize 2048 -validity 10000"
+    echo "To generate one, run: keytool -genkey -v -keystore jewel-vault.keystore -alias jewel-vault-key -keyalg RSA -keysize 2048 -validity 10000"
     exit 1
   fi
 fi
@@ -86,8 +86,8 @@ fi
 # 4. Setup Output Directory
 mkdir -p dist-android
 VERSION=$(node -p "require('./package.json').version")
-ALIGNED_APK="dist-android/mava-gems-stock-android-aligned.apk"
-FINAL_SIGNED_APK="dist-android/mava-gems-stock-android-v${VERSION}.apk"
+ALIGNED_APK="dist-android/jewel-vault-android-aligned.apk"
+FINAL_SIGNED_APK="dist-android/jewel-vault-android-v${VERSION}.apk"
 
 # Clean previous outputs
 rm -f "$ALIGNED_APK" "$FINAL_SIGNED_APK"

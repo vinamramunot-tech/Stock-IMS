@@ -1,5 +1,5 @@
 /**
- * Tauri & Capacitor Universal Global Bridge Shim for Mava Gems
+ * Tauri & Capacitor Universal Global Bridge Shim for Jewel Vault
  * Seamlessly bridges the Electron `window.electronAPI` interfaces to Tauri v2 and Capacitor context.
  */
 (function() {
@@ -42,17 +42,23 @@
 
   // ── Helper Utilities for Binary, AES-256-CBC Encryption & Gzip Processing ──
 
-  const VAULT_SECRET = "mava-gems-luxury-jewelry-vault-security-key-2026";
+  const VAULT_SECRET = "jewel-vault-jewelry-inventory-security-key-2026";
   // Precomputed SHA-256 hash of VAULT_SECRET (32 bytes) for instant key import
-  const RAW_KEY_BYTES = new Uint8Array([29,46,29,31,12,172,20,255,184,70,245,63,154,149,70,25,74,74,246,248,31,158,42,130,214,241,196,219,170,15,237,62]);
+  const RAW_KEY_BYTES = new Uint8Array([231,116,229,72,97,199,141,180,47,159,81,48,91,106,78,127,170,148,61,153,239,244,199,0,68,40,42,24,207,69,111,107]);
+  // Pre-derived legacy 32-byte key for seamless read-only fallback on previously created vaults
+  const LEGACY_RAW_KEY_BYTES = new Uint8Array([29,46,29,31,12,172,20,255,184,70,245,63,154,149,70,25,74,74,246,248,31,158,42,130,214,241,196,219,170,15,237,62]);
   let cachedCryptoKey = null;
+  let cachedLegacyCryptoKey = null;
 
-  async function getCryptoKey() {
-    if (cachedCryptoKey) return cachedCryptoKey;
+  async function getCryptoKey(legacy = false) {
+    if (legacy && cachedLegacyCryptoKey) return cachedLegacyCryptoKey;
+    if (!legacy && cachedCryptoKey) return cachedCryptoKey;
     if (typeof crypto !== 'undefined' && crypto.subtle) {
       try {
-        cachedCryptoKey = await crypto.subtle.importKey('raw', RAW_KEY_BYTES, { name: 'AES-CBC' }, false, ['encrypt', 'decrypt']);
-        return cachedCryptoKey;
+        const keyBytes = legacy ? LEGACY_RAW_KEY_BYTES : RAW_KEY_BYTES;
+        const imported = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-CBC' }, false, ['encrypt', 'decrypt']);
+        if (legacy) cachedLegacyCryptoKey = imported; else cachedCryptoKey = imported;
+        return imported;
       } catch (e) {
         console.warn("Crypto key import error:", e);
       }
@@ -60,12 +66,23 @@
     return null;
   }
 
-  function decryptAesCbcWithCryptoJS(bytes) {
+  function looksLikeValidDecryptedVault(u8) {
+    if (!u8 || u8.length === 0) return false;
+    if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) return true; // Gzip
+    try {
+      const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(32, u8.length))).trimStart();
+      if (head.startsWith('{')) return true;
+    } catch (_) {}
+    const b0 = u8[0];
+    return (b0 >= 0x80 && b0 <= 0x8f) || b0 === 0xde || b0 === 0xdf; // MsgPack map
+  }
+
+  function decryptAesCbcWithCryptoJS(bytes, keyBytes = RAW_KEY_BYTES) {
     if (typeof CryptoJS === 'undefined' || !bytes || bytes.length <= 16) return bytes;
     try {
       const iv = bytes.subarray(0, 16);
       const ciphertext = bytes.subarray(16);
-      const keyWA = CryptoJS.lib.WordArray.create(RAW_KEY_BYTES);
+      const keyWA = CryptoJS.lib.WordArray.create(keyBytes);
       const ivWA = CryptoJS.lib.WordArray.create(iv);
       const cipherWA = CryptoJS.lib.WordArray.create(ciphertext);
       const cipherParams = CryptoJS.lib.CipherParams.create({ ciphertext: cipherWA });
@@ -90,26 +107,30 @@
 
   async function decryptAesCbcBytes(bytes) {
     if (!bytes || bytes.length <= 16) return bytes;
-    // 1. Try native WebCrypto first (hardware accelerated, ~35ms)
-    try {
-      const key = await getCryptoKey();
-      if (key) {
-        const iv = bytes.subarray(0, 16);
-        const ciphertext = bytes.subarray(16);
-        const decryptedBuf = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, ciphertext);
-        return new Uint8Array(decryptedBuf);
-      }
-    } catch (e) {
-      console.warn("WebCrypto decrypt note:", e.message);
-    }
-    // 2. Pure JS fallback via CryptoJS (~290ms, works in all webviews)
-    try {
-      const jsDecrypted = decryptAesCbcWithCryptoJS(bytes);
-      if (jsDecrypted && jsDecrypted !== bytes && jsDecrypted.length > 0) {
-        return jsDecrypted;
-      }
-    } catch (e) {
-      console.warn("CryptoJS decrypt note:", e.message);
+    const iv = bytes.subarray(0, 16);
+    const ciphertext = bytes.subarray(16);
+
+    // Try current key first, then legacy key fallback for previously created vaults
+    for (const isLegacy of [false, true]) {
+      // 1. Try native WebCrypto first (hardware accelerated, ~35ms)
+      try {
+        const key = await getCryptoKey(isLegacy);
+        if (key) {
+          const decryptedBuf = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, key, ciphertext);
+          const candidate = new Uint8Array(decryptedBuf);
+          if (looksLikeValidDecryptedVault(candidate)) {
+            return candidate;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Pure JS fallback via CryptoJS (~290ms, works in all webviews)
+      try {
+        const jsDecrypted = decryptAesCbcWithCryptoJS(bytes, isLegacy ? LEGACY_RAW_KEY_BYTES : RAW_KEY_BYTES);
+        if (jsDecrypted && jsDecrypted !== bytes && looksLikeValidDecryptedVault(jsDecrypted)) {
+          return jsDecrypted;
+        }
+      } catch (_) {}
     }
     return bytes;
   }
@@ -479,7 +500,7 @@
 
   // ── IndexedDB Storage Driver (Unlimited Quota Storage on iOS) ──────────────
 
-  const IDB_NAME = "MavaGemsVaultDB";
+  const IDB_NAME = "JewelVaultDB";
   const IDB_STORE = "vault_files";
   const IDB_VERSION = 1;
   let cachedIDB = null;
@@ -554,7 +575,7 @@
     }
   }
 
-  console.log("💎 Initializing universal translation bridge for Mava Gems (Tauri & Capacitor dual-mode)...");
+  console.log("💎 Initializing universal translation bridge for Jewel Vault (Tauri & Capacitor dual-mode)...");
 
   // Helper to handle native file picking from iOS Files / OneDrive / document picker
   async function pickAndImportMobileFile() {
@@ -619,11 +640,11 @@
               throw new Error("Invalid database schema in selected file.");
             }
 
-            const targetName = file.name || 'mava_gems_stock.db';
+            const targetName = file.name || 'jewel_vault_stock.db';
 
             // 1. Save to IndexedDB (completely handles 25MB+ databases on iOS without quota errors)
             await idbSet("vault_" + targetName, jsonString);
-            await idbSet("vault_mava_gems_stock.db", jsonString);
+            await idbSet("vault_jewel_vault_stock.db", jsonString);
             await idbSet("lastActiveDbPath", targetName);
             await idbSet("lastActiveDbPayload", jsonString);
 
@@ -738,7 +759,7 @@
           console.warn("createDbDialog failed:", e);
         }
       }
-      return "mava_gems_stock.db";
+      return "jewel_vault_stock.db";
     },
     
     openDbDialog: async () => {
@@ -754,7 +775,7 @@
             console.warn("openDbDialog failed:", e);
           }
         }
-        return prompt("Enter path of database to open:", "mava_gems_stock.db");
+        return prompt("Enter path of database to open:", "jewel_vault_stock.db");
       }
     },
 
@@ -773,7 +794,7 @@
     exportBackupDialog: async (defaultName) => {
       const isMobile = window.isMobilePlatform() || isCapacitor();
       if (isMobile) {
-        return "MOBILE_SHARE_PATH:" + (defaultName || "mava_gems_stock_backup.db");
+        return "MOBILE_SHARE_PATH:" + (defaultName || "jewel_vault_stock_backup.db");
       }
       const core = getTauriCore();
       if (core) {
@@ -800,7 +821,7 @@
             console.warn("importBackupDialog failed:", e);
           }
         }
-        return "mava_gems_stock_backup.db";
+        return "jewel_vault_stock_backup.db";
       }
     },
 
@@ -811,8 +832,8 @@
 
     // Database reads and writes
     readVault: async (customPath) => {
-      const fileName = (customPath || 'mava_gems_stock.db').split('/').pop() || 'mava_gems_stock.db';
-      const isDefaultVault = !customPath || fileName === 'mava_gems_stock.db';
+      const fileName = (customPath || 'jewel_vault_stock.db').split('/').pop() || 'jewel_vault_stock.db';
+      const isDefaultVault = !customPath || fileName === 'jewel_vault_stock.db';
 
       // 1. Desktop Tauri IPC first (macOS / Windows) — disk .db file is authoritative on desktop
       const core = getTauriCore();
@@ -839,7 +860,7 @@
       try {
         let idbData = await idbGet("vault_" + fileName);
         if (!idbData && isDefaultVault) {
-          idbData = await idbGet("vault_mava_gems_stock.db") || await idbGet("lastActiveDbPayload");
+          idbData = await idbGet("vault_jewel_vault_stock.db") || await idbGet("lastActiveDbPayload");
         }
         if (idbData) {
           const jsonStr = await parseVaultPayload(idbData);
@@ -885,7 +906,7 @@
     },
 
     writeVault: async (payload, customPath) => {
-      const fileName = (customPath || 'mava_gems_stock.db').split('/').pop() || 'mava_gems_stock.db';
+      const fileName = (customPath || 'jewel_vault_stock.db').split('/').pop() || 'jewel_vault_stock.db';
       const content = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
 
       // 1. Update IndexedDB cache immediately (unlimited quota, fast non-blocking primary store on iOS)
@@ -896,16 +917,16 @@
       //    so 30MB+ gzip/AES-256/base64 encoding never freezes the WKWebView UI thread or stalls network syncs.
       const fs = getCapacitorPlugin('Filesystem');
       if (fs) {
-        window._mavaPendingCapMirror = { fileName, content };
-        if (!window._mavaCapMirrorTimer) {
+        window._jvPendingCapMirror = { fileName, content };
+        if (!window._jvCapMirrorTimer) {
           const MIRROR_THROTTLE_MS = 30000;
           const now = Date.now();
-          const lastMirrorAt = window._mavaLastCapMirrorAt || 0;
+          const lastMirrorAt = window._jvLastCapMirrorAt || 0;
           const delay = Math.max(1500, MIRROR_THROTTLE_MS - (now - lastMirrorAt));
-          window._mavaCapMirrorTimer = setTimeout(async () => {
-            window._mavaCapMirrorTimer = null;
-            const pending = window._mavaPendingCapMirror;
-            window._mavaPendingCapMirror = null;
+          window._jvCapMirrorTimer = setTimeout(async () => {
+            window._jvCapMirrorTimer = null;
+            const pending = window._jvPendingCapMirror;
+            window._jvPendingCapMirror = null;
             if (!pending) return;
             try {
               const base64Data = await encodeVaultPayload(pending.content);
@@ -915,7 +936,7 @@
                 directory: 'DOCUMENTS',
                 recursive: true
               });
-              window._mavaLastCapMirrorAt = Date.now();
+              window._jvLastCapMirrorAt = Date.now();
             } catch (capErr) {
               console.warn("Capacitor background writeFile note:", capErr.message);
             }
@@ -1038,7 +1059,7 @@
           if (navigator.canShare && navigator.share) {
             const file = new File([blob], filename, { type: mimeType });
             if (navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file], title: filename, text: 'Exported from Mava Gems' });
+              await navigator.share({ files: [file], title: filename, text: 'Exported from Jewel Vault' });
               return true;
             }
           }
@@ -1135,7 +1156,7 @@
           if (navigator.canShare && navigator.share) {
             const file = new File([blob], filename, { type: mimeType });
             if (navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file], title: filename, text: 'Exported from Mava Gems' });
+              await navigator.share({ files: [file], title: filename, text: 'Exported from Jewel Vault' });
               return true;
             }
           }
@@ -1197,13 +1218,13 @@
     }
   };
 
-  // Capacitor iOS: Handle files opened via "Open in Mava Gems" from OneDrive or Files app
+  // Capacitor iOS: Handle files opened via "Open in Jewel Vault" from OneDrive or Files app
   if (isCapacitor() && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
     try {
       window.Capacitor.Plugins.App.addListener('appUrlOpen', async (data) => {
         if (data && data.url) {
           try {
-            console.log("💎 Mava Gems received external file URL:", data.url);
+            console.log("💎 Jewel Vault received external file URL:", data.url);
             if (window.UI && typeof window.UI.showToast === 'function') {
               window.UI.showToast("Importing database from OneDrive...", false);
             }
@@ -1212,9 +1233,9 @@
             if (arrayBuffer && arrayBuffer.byteLength > 0) {
               const jsonString = await parseVaultPayload(arrayBuffer);
               if (jsonString) {
-                const fileName = data.url.split('/').pop() || 'mava_gems_stock.db';
+                const fileName = data.url.split('/').pop() || 'jewel_vault_stock.db';
                 await idbSet("vault_" + fileName, jsonString);
-                await idbSet("vault_mava_gems_stock.db", jsonString);
+                await idbSet("vault_jewel_vault_stock.db", jsonString);
                 await idbSet("lastActiveDbPath", fileName);
                 await idbSet("lastActiveDbPayload", jsonString);
                 if (window.Startup && typeof window.Startup.bootstrapDatabase === 'function') {

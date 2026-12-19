@@ -1,5 +1,5 @@
 /**
- * Mathematical Calculation Engine for Mava Gems
+ * Mathematical Calculation Engine for Jewel Vault
  * Centralizes all calculations to ensure consistency across the application.
  * Follows the Indian Numeric System (Lakhs & Crores: 1,00,000 & 1,00,00,000)
  */

@@ -62,19 +62,19 @@ test('Cloud Sync & Backend Call Verification Suite', async (t) => {
 
   await t.test('2. Backend REST URL and Key Configuration', () => {
     CloudSync.init({
-      projectId: 'mava-gems-ios',
-      apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+      projectId: 'your-firebase-project',
+      apiKey: 'AIzaSyTestKey',
       databaseId: '(default)',
-      collectionPrefix: 'mava_catalog'
+      collectionPrefix: 'jewel_catalog'
     });
 
     const baseUrl = CloudSync.getBaseUrl();
     assert.equal(
       baseUrl,
-      'https://firestore.googleapis.com/v1/projects/mava-gems-ios/databases/(default)/documents'
+      'https://firestore.googleapis.com/v1/projects/your-firebase-project/databases/(default)/documents'
     );
-    assert.equal(CloudSync.config.projectId, 'mava-gems-ios');
-    assert.equal(CloudSync.config.apiKey, 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc');
+    assert.equal(CloudSync.config.projectId, 'your-firebase-project');
+    assert.equal(CloudSync.config.apiKey, 'AIzaSyTestKey');
   });
 
   await t.test('3. Backend REST API Mock Calls (setDocument, getDocument, listDocuments)', async () => {

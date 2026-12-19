@@ -2001,6 +2001,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "jewel-vault"
+version = "14.1.0"
+dependencies = [
+ "aes",
+ "base64 0.21.7",
+ "cbc",
+ "flate2",
+ "log",
+ "rand 0.8.6",
+ "rfd",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-log",
+ "tokio",
+]
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2201,27 +2222,6 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
-]
-
-[[package]]
-name = "mava-gems-stock"
-version = "14.1.0"
-dependencies = [
- "aes",
- "base64 0.21.7",
- "cbc",
- "flate2",
- "log",
- "rand 0.8.6",
- "rfd",
- "rmp-serde",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-log",
- "tokio",
 ]
 
 [[package]]
