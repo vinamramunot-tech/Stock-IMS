@@ -372,17 +372,39 @@ const Settings = {
     if (btnTestConfig) {
       btnTestConfig.addEventListener('click', async () => {
         if (!window.CloudSync) return;
+        const inputProj = document.getElementById('cloud-config-project-id');
+        const inputKey = document.getElementById('cloud-config-api-key');
+        const inputPrefix = document.getElementById('cloud-config-prefix');
+
+        const testProject = (inputProj ? inputProj.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.projectId) || '';
+        const testKey = (inputKey ? inputKey.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.apiKey) || '';
+        const testPrefix = (inputPrefix ? inputPrefix.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'jewel_catalog';
+
+        if (!testProject || testProject === 'your-firebase-project') {
+          UI.showToast("Please enter your actual Firebase Project ID before testing.", true);
+          return;
+        }
+
         btnTestConfig.disabled = true;
         try {
-          UI.showToast("Testing cloud connection...");
-          const res = await window.CloudSync.syncAll(DBManager.database);
-          if (res.success) {
-            UI.showToast("Connection successful! Cloud backend is reachable.");
+          UI.showToast(`Testing connection to ${testProject}...`);
+          const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const apiKeyParam = testKey ? `?key=${encodeURIComponent(testKey)}` : '';
+          const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(testProject)}/databases/(default)/documents/${encodeURIComponent(`${testPrefix}_meta`)}${apiKeyParam}`;
+          const res = await window.CloudSync._fetchWithTimeout(url, { method: 'GET', timeoutMs: 10000, _noRetry: true });
+          const ms = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start));
+          if (res && (res.ok || res.status === 404)) {
+            UI.showToast(`Connection successful to ${testProject} (${ms} ms)! Click "Save Configuration" to activate.`);
           } else {
-            UI.showToast("Cloud test note: " + (res.error || "Vault safely protected."), false);
+            let detail = `HTTP ${res ? res.status : 'Error'}`;
+            try {
+              const errJson = await res.json();
+              if (errJson && errJson.error && errJson.error.message) detail = errJson.error.message;
+            } catch (_) {}
+            UI.showToast(`Connection failed (${res ? res.status : 'ERR'}): ${detail}`, true);
           }
         } catch (err) {
-          UI.showToast("Connection test: " + err.message, false);
+          UI.showToast("Connection failed: " + err.message, true);
         } finally {
           btnTestConfig.disabled = false;
         }

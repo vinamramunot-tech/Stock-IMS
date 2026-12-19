@@ -7,7 +7,9 @@ const App = {
   activeTab: 'tab-jewelry-analyzer',
 
   async init() {
-    // 1. Initialize Modules safely
+    // 1. Pre-load saved CloudSync credentials BEFORE Startup/Settings boot so saved Firebase config is immediately active
+    try { if (window.CloudSync && typeof window.CloudSync.loadConfig === 'function') CloudSync.loadConfig(); } catch (e) { console.error("CloudSync.loadConfig error:", e); }
+    // 2. Initialize Modules safely
     try { Startup.init(); } catch (e) { console.error("Startup.init error:", e); }
     try { Catalog.init(); } catch (e) { console.error("Catalog.init error:", e); }
     try { Settings.init(); } catch (e) { console.error("Settings.init error:", e); }
