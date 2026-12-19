@@ -18,11 +18,16 @@
     databaseId: '(default)',
     collectionPrefix: 'mava_catalog',
     autoSyncIntervalMs: 15000, // 15 seconds fast active sync
+    fastWatchIntervalMs: 3000, // 3 seconds ultra-lightweight (~200B) change-signal watch
+    fastWatchEnabled: true,
     idleSyncIntervalMs: 60000, // 60 seconds when application is idle
     idleThresholdMs: 120000,   // 2 minutes inactivity considered idle
     fullReconIntervalCycles: 15, // Periodic full catalog check (cycles)
     realtimeStreamEnabled: true, // Phase 1: Real-time Firestore push streaming
-    timeoutMs: 12000
+    heavyCollectionPageSize: 15, // Small pages for image-heavy collections so mobile never times out
+    lightCollectionPageSize: 100,
+    timeoutMs: 15000,
+    listTimeoutMs: 35000 // Generous timeout for paginated full/large delta pulls on mobile
   };
 
   const CloudSync = {
@@ -37,6 +42,12 @@
     _syncPendingReconcileMemos: false,
     _queuedSyncOptions: {},
     _syncTimeout: null,
+    _fastWatchInterval: null,
+    _fastWatchInFlight: false,
+    _lastSeenSyncStateAt: null,
+    _pendingSignalCollections: new Set(),
+    _signalTimer: null,
+    _collectionSyncTimes: {},
     _listeners: [],
     _syncedDocVersions: new Map(),
     _snapshotCache: null,
@@ -47,6 +58,7 @@
     STORAGE_KEY_SNAPSHOTS: 'mava_sync_snapshots',
     STORAGE_KEY_LAST_SYNC: 'mava_last_sync_timestamp',
     STORAGE_KEY_LAST_FULL_SYNC: 'mava_last_full_sync_timestamp',
+    STORAGE_KEY_COL_SYNC: 'mava_collection_sync_timestamps',
 
     _isAppBooting() {
       return Boolean(typeof window !== 'undefined' && window.DBManager && window.DBManager._isBooting);
@@ -64,6 +76,16 @@
       this._queuedSyncOptions = {};
       this._syncedDocVersions = new Map();
       this._snapshotCache = null;
+      this._collectionSyncTimes = {};
+      this._lastSeenSyncStateAt = null;
+      this._pendingSignalCollections = new Set();
+      if (this.realtime) {
+        this.realtime.streamUnsupported = false;
+      }
+      if (this._signalTimer) {
+        clearTimeout(this._signalTimer);
+        this._signalTimer = null;
+      }
       this._lastUserActivity = Date.now();
       this._lastSyncAttempt = Date.now();
       this.loadConfig();
@@ -77,6 +99,13 @@
           if (savedLastFull && !isNaN(new Date(savedLastFull).getTime())) {
             this.lastFullSyncTime = savedLastFull;
           }
+          const savedColSync = localStorage.getItem(this.STORAGE_KEY_COL_SYNC);
+          if (savedColSync) {
+            const parsedCols = JSON.parse(savedColSync);
+            if (parsedCols && typeof parsedCols === 'object' && !Array.isArray(parsedCols)) {
+              this._collectionSyncTimes = parsedCols;
+            }
+          }
         }
       } catch (_) {}
       if (customConfig && typeof customConfig === 'object') {
@@ -89,6 +118,227 @@
       this.setupAutoSync();
       if (this.config.realtimeStreamEnabled && typeof window !== 'undefined') {
         this.startRealtimeListener().catch(() => {});
+        if (this.config.fastWatchEnabled !== false) {
+          this.startFastWatch();
+        }
+      }
+    },
+
+    getCollectionSyncTime(collectionName) {
+      if (collectionName && this._collectionSyncTimes && this._collectionSyncTimes[collectionName]) {
+        return this._collectionSyncTimes[collectionName];
+      }
+      return this.lastSyncTime || null;
+    },
+
+    setCollectionSyncTime(collectionName, timestampIso) {
+      if (!collectionName || !timestampIso) return;
+      if (!this._collectionSyncTimes || typeof this._collectionSyncTimes !== 'object') {
+        this._collectionSyncTimes = {};
+      }
+      this._collectionSyncTimes[collectionName] = timestampIso;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(this.STORAGE_KEY_COL_SYNC, JSON.stringify(this._collectionSyncTimes));
+        }
+      } catch (_) {}
+    },
+
+    _isHeavyImageCollection(collectionName) {
+      const col = String(collectionName || '');
+      return col.endsWith('_items') || col.endsWith('_emeralds') || col.endsWith('_jewelry_memos');
+    },
+
+    /**
+     * Debounced fire-and-forget notification into `{prefix}_meta/sync_state` (~200 bytes)
+     * so sibling devices watching every 3s pull changed records almost instantaneously.
+     */
+    _scheduleSyncStateSignal(collectionName) {
+      if (!collectionName || !this.isEnabled()) return;
+      const prefix = this.config.collectionPrefix || 'mava_catalog';
+      if (collectionName === `${prefix}_presence` || collectionName === `${prefix}_meta`) return;
+      if (typeof setTimeout === 'undefined') return;
+
+      if (!this._pendingSignalCollections) this._pendingSignalCollections = new Set();
+      this._pendingSignalCollections.add(String(collectionName));
+
+      if (this._signalTimer) clearTimeout(this._signalTimer);
+      this._signalTimer = setTimeout(() => {
+        this._signalTimer = null;
+        const cols = Array.from(this._pendingSignalCollections || []);
+        this._pendingSignalCollections.clear();
+        if (cols.length > 0 && this.isEnabled()) {
+          this.publishSyncSignal(cols).catch(() => {});
+        }
+      }, 250);
+      if (this._signalTimer && typeof this._signalTimer.unref === 'function') {
+        this._signalTimer.unref();
+      }
+    },
+
+    async publishSyncSignal(collectionsList = []) {
+      if (!this.isEnabled()) return false;
+      const prefix = this.config.collectionPrefix || 'mava_catalog';
+      const nowIso = new Date().toISOString();
+      const deviceId = (this.presence && this.presence.deviceId) || 'unknown';
+
+      const payload = {
+        lastMutationAt: nowIso,
+        deviceId,
+        updatedAt: nowIso
+      };
+      const fieldPaths = ['lastMutationAt', 'deviceId', 'updatedAt'];
+
+      const safeCols = Array.isArray(collectionsList) ? collectionsList : [collectionsList];
+      for (const col of safeCols) {
+        if (!col) continue;
+        const fieldKey = `col_${String(col).replace(/[^a-zA-Z0-9_]/g, '_')}`;
+        payload[fieldKey] = nowIso;
+        fieldPaths.push(fieldKey);
+      }
+
+      const baseUrl = this.getBaseUrl();
+      const params = [];
+      if (this.config.apiKey) params.push(`key=${encodeURIComponent(this.config.apiKey)}`);
+      for (const fp of fieldPaths) {
+        params.push(`updateMask.fieldPaths=${encodeURIComponent(fp)}`);
+      }
+      const url = `${baseUrl}/${encodeURIComponent(`${prefix}_meta`)}/sync_state?${params.join('&')}`;
+
+      try {
+        const res = await this._fetchWithTimeout(url, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(this.objectToFirestoreDocument(payload)),
+          timeoutMs: 6000,
+          _noRetry: true
+        });
+        if (res && res.ok) {
+          this._lastSeenSyncStateAt = nowIso;
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    },
+
+    async checkSyncSignal() {
+      if (!this.isEnabled() || this.syncInProgress || this._fastWatchInFlight || this._isAppBooting()) {
+        return { changed: false };
+      }
+      if (typeof window === 'undefined' || !window.DBManager || !window.DBManager.database) {
+        return { changed: false };
+      }
+
+      this._fastWatchInFlight = true;
+      try {
+        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        const baseUrl = this.getBaseUrl();
+        const apiKey = this.config.apiKey ? `?key=${encodeURIComponent(this.config.apiKey)}` : '';
+        const url = `${baseUrl}/${encodeURIComponent(`${prefix}_meta`)}/sync_state${apiKey}`;
+
+        const res = await this._fetchWithTimeout(url, {
+          method: 'GET',
+          timeoutMs: 5000,
+          _noRetry: true
+        });
+        if (!res || res.status === 404 || !res.ok) {
+          return { changed: false };
+        }
+
+        const rawDoc = await res.json();
+        const state = this.firestoreDocumentToObject(rawDoc);
+        if (!state || !state.lastMutationAt) {
+          return { changed: false };
+        }
+
+        const remoteMutationMs = new Date(state.lastMutationAt).getTime();
+        if (!Number.isFinite(remoteMutationMs) || remoteMutationMs <= 0) {
+          return { changed: false };
+        }
+
+        const lastSeenMs = this._lastSeenSyncStateAt ? new Date(this._lastSeenSyncStateAt).getTime() : 0;
+        const globalSyncMs = this.lastSyncTime ? new Date(this.lastSyncTime).getTime() : 0;
+        const myDeviceId = (this.presence && this.presence.deviceId) || null;
+
+        // Ignore our own device's echo unless another collection is ahead
+        if (remoteMutationMs <= lastSeenMs && lastSeenMs > 0) {
+          return { changed: false };
+        }
+
+        // Identify specifically which collections changed since their local cursor
+        const knownCols = [
+          `${prefix}_items`,
+          `${prefix}_emeralds`,
+          `${prefix}_stones`,
+          `${prefix}_emerald_memos`,
+          `${prefix}_jewelry_memos`,
+          `${prefix}_jewel_stone_memos`,
+          `${prefix}_jewelry_sales`,
+          `${prefix}_emerald_sales`,
+          `${prefix}_stock_ledger`
+        ];
+        const changedCols = [];
+        for (const colName of knownCols) {
+          const fieldKey = `col_${colName.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+          const colTs = state[fieldKey];
+          if (!colTs) continue;
+          const colRemoteMs = new Date(colTs).getTime();
+          const colLocalCursor = this.getCollectionSyncTime(colName);
+          const colLocalMs = colLocalCursor ? new Date(colLocalCursor).getTime() : 0;
+          if (Number.isFinite(colRemoteMs) && colRemoteMs > colLocalMs) {
+            changedCols.push(colName);
+          }
+        }
+
+        const deletionTs = state[`col_${`${prefix}_deletions`.replace(/[^a-zA-Z0-9_]/g, '_')}`];
+        const hasNewDeletion = Boolean(deletionTs && new Date(deletionTs).getTime() > Math.max(lastSeenMs, globalSyncMs));
+        const settingsTs = state[`col_${`${prefix}_settings`.replace(/[^a-zA-Z0-9_]/g, '_')}`];
+        const hasNewSettings = Boolean(settingsTs && new Date(settingsTs).getTime() > Math.max(lastSeenMs, globalSyncMs));
+
+        const fromAnotherDevice = !myDeviceId || !state.deviceId || state.deviceId !== myDeviceId;
+        const shouldSync = (fromAnotherDevice && remoteMutationMs > Math.max(lastSeenMs, globalSyncMs)) ||
+          changedCols.length > 0 || hasNewDeletion || hasNewSettings;
+
+        if (!shouldSync) {
+          this._lastSeenSyncStateAt = state.lastMutationAt;
+          return { changed: false };
+        }
+
+        this._lastSeenSyncStateAt = state.lastMutationAt;
+
+        // Trigger immediate targeted delta pull (takes ~200-500ms instead of scanning all 9 collections)
+        const syncOpts = { reason: 'fast-watch' };
+        if (changedCols.length > 0 && !hasNewDeletion) {
+          syncOpts.targetCollections = changedCols;
+          syncOpts.includeSettings = hasNewSettings;
+        }
+        const syncRes = await this.syncAll(window.DBManager.database, syncOpts);
+        return { changed: true, targetCollections: changedCols, syncRes };
+      } catch (_) {
+        return { changed: false };
+      } finally {
+        this._fastWatchInFlight = false;
+      }
+    },
+
+    startFastWatch() {
+      if (typeof setInterval === 'undefined') return;
+      if (this._fastWatchInterval) clearInterval(this._fastWatchInterval);
+      const intervalMs = Math.max(2000, (this.config && this.config.fastWatchIntervalMs) || 3000);
+      this._fastWatchInterval = setInterval(() => {
+        if (!this.isEnabled() || this.syncInProgress || this._isAppBooting()) return;
+        if (this.isIdle()) return;
+        this.checkSyncSignal().catch(() => {});
+      }, intervalMs);
+      if (this._fastWatchInterval && typeof this._fastWatchInterval.unref === 'function') {
+        this._fastWatchInterval.unref();
+      }
+    },
+
+    stopFastWatch() {
+      if (this._fastWatchInterval) {
+        clearInterval(this._fastWatchInterval);
+        this._fastWatchInterval = null;
       }
     },
 
@@ -750,6 +1000,8 @@
           if (!op) return;
           if (op.op === 'delete') {
             this.removeDocSnapshot(op.id, op.collection);
+            this._scheduleSyncStateSignal(op.collection);
+            this._scheduleSyncStateSignal(`${this.config.collectionPrefix || 'mava_catalog'}_deletions`);
             return;
           }
           if (op.data) {
@@ -759,6 +1011,7 @@
             }
             this.saveDocSnapshot(op.id, op.data, op.collection);
           }
+          this._scheduleSyncStateSignal(op.collection);
         });
       }
 
@@ -1090,6 +1343,14 @@
           this.saveDocSnapshot(docId, converted || dataObj, collectionName);
         }
 
+        // Notify sibling devices via debounced ~200B watermark so they pull within seconds
+        const prefix = this.config.collectionPrefix || 'mava_catalog';
+        if (collectionName === `${prefix}_meta` && docId === 'settings') {
+          this._scheduleSyncStateSignal(`${prefix}_settings`);
+        } else {
+          this._scheduleSyncStateSignal(collectionName);
+        }
+
         return converted || dataObj;
       } catch (err) {
         console.warn(`setDocument ${collectionName}/${docId} offline fallback:`, err.message);
@@ -1104,19 +1365,27 @@
     },
 
     /**
-     * List all documents in a collection from Firestore REST API
+     * List all documents in a collection from Firestore REST API.
+     * Uses smaller page sizes for image-heavy collections and generous timeout
+     * so mobile devices never time out downloading large base64 payloads in one shot.
      */
-    async listDocuments(collectionName, pageSize = 300) {
+    async listDocuments(collectionName, pageSize = null) {
       const baseUrl = this.getBaseUrl();
       const apiKeyParam = this.config.apiKey ? `&key=${encodeURIComponent(this.config.apiKey)}` : '';
+      const effectivePageSize = (typeof pageSize === 'number' && pageSize > 0)
+        ? pageSize
+        : (this._isHeavyImageCollection(collectionName)
+          ? (this.config.heavyCollectionPageSize || 15)
+          : (this.config.lightCollectionPageSize || 100));
+      const listTimeoutMs = this.config.listTimeoutMs || 35000;
       let allDocs = [];
       let pageToken = '';
 
       do {
         const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
-        const url = `${baseUrl}/${encodeURIComponent(collectionName)}?pageSize=${pageSize}${apiKeyParam}${tokenParam}`;
+        const url = `${baseUrl}/${encodeURIComponent(collectionName)}?pageSize=${effectivePageSize}${apiKeyParam}${tokenParam}`;
 
-        const res = await this._fetchWithTimeout(url, { method: 'GET' });
+        const res = await this._fetchWithTimeout(url, { method: 'GET', timeoutMs: listTimeoutMs });
         if (res.status === 404) break;
         if (!res.ok) {
           const errText = await res.text();
@@ -1152,6 +1421,9 @@
           }).catch(() => {
             this.enqueueTombstone(collectionName, docId);
           });
+          const prefix = this.config.collectionPrefix || 'mava_catalog';
+          this._scheduleSyncStateSignal(collectionName);
+          this._scheduleSyncStateSignal(`${prefix}_deletions`);
           return true;
         }
         const errText = await res.text();
@@ -1347,7 +1619,8 @@
         }
 
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const id = controller ? setTimeout(() => controller.abort(), timeout) : null;
+        // Never apply a short request timeout to long-lived :listen push streams
+        const id = (controller && !isListenStream) ? setTimeout(() => controller.abort(), timeout) : null;
         const onCallerAbort = () => {
           if (controller) {
             try { controller.abort(); } catch (_) {}
@@ -1603,7 +1876,8 @@
       const res = await this._fetchWithTimeout(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        timeoutMs: this.config.listTimeoutMs || 35000
       });
 
       if (!res.ok) {
@@ -1636,9 +1910,16 @@
       const syncStartTime = new Date().toISOString();
       const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
       this.syncInProgress = true;
-      this._syncCount = (this._syncCount || 0) + 1;
+      const isTargetedSync = Array.isArray(options.targetCollections) && options.targetCollections.length > 0 && !options.forceFull;
+      if (!isTargetedSync) {
+        this._syncCount = (this._syncCount || 0) + 1;
+      }
       const reconInterval = (this.config && this.config.fullReconIntervalCycles) || 15;
-      const isDelta = Boolean(this.lastSyncTime && !options.forceFull && (this._syncCount % reconInterval !== 0));
+      const isDelta = Boolean(
+        this.lastSyncTime &&
+        !options.forceFull &&
+        (isTargetedSync || (this._syncCount % reconInterval !== 0))
+      );
       this.updateStatus('syncing', isDelta ? 'Checking cloud for updates...' : 'Syncing full catalog with cloud...');
 
       // Drain any pending write-ahead mutations and persistent tombstones before reconciling
@@ -1656,10 +1937,12 @@
       } catch (_) {}
 
       const prefix = this.config.collectionPrefix || 'mava_catalog';
+      // Interleave heavy image collections (_items, _emeralds) with lightweight collections
+      // so full sync batches never compete for 25+ MB simultaneously on mobile connections.
       const collections = [
         { name: `${prefix}_items`, key: 'items', idKey: 'id' },
-        { name: `${prefix}_emeralds`, key: 'emeralds', idKey: 'id' },
         { name: `${prefix}_stones`, key: 'stones', idKey: 'id' },
+        { name: `${prefix}_emeralds`, key: 'emeralds', idKey: 'id' },
         { name: `${prefix}_emerald_memos`, key: 'memos', idKey: 'id' },
         { name: `${prefix}_jewelry_memos`, key: 'jewelryMemos', idKey: 'id' },
         { name: `${prefix}_jewel_stone_memos`, key: 'jewelStoneMemos', idKey: 'id' },
@@ -1667,11 +1950,17 @@
         { name: `${prefix}_emerald_sales`, key: 'sales', idKey: 'id' },
         { name: `${prefix}_stock_ledger`, key: 'stockLedger', idKey: 'id' }
       ];
+      const targetSet = isTargetedSync ? new Set(options.targetCollections) : null;
+      const activeCollections = isTargetedSync
+        ? collections.filter(c => targetSet.has(c.name) || targetSet.has(c.key))
+        : collections;
+      const collectionsToSync = activeCollections.length > 0 ? activeCollections : collections;
 
       let anyUpdates = false;
 
       try {
         // 1. Sync Settings Document with intelligent deep merge and zero-rate protection
+        if (!isTargetedSync || options.includeSettings) {
         try {
           const remoteSettings = await this.getDocument(`${prefix}_meta`, 'settings');
           if (remoteSettings) {
@@ -1749,6 +2038,7 @@
         } catch (settingsErr) {
           console.warn('Settings cloud sync note:', settingsErr.message);
         }
+        }
 
         // 2. Sync Deletions across devices (combining cloud deletions + any still-unflushed local tombstones)
         const knownDeletions = new Set();
@@ -1811,6 +2101,7 @@
 
         // 3. Sync inventory collections in parallel chunks for maximum launch & active throughput
         let failedCount = 0;
+        const failedCollections = [];
         let lastErr = null;
         const memoCollections = new Set([
           `${prefix}_emerald_memos`,
@@ -1824,7 +2115,8 @@
           }
           const localList = localDb[col.key];
           const isMemoCol = memoCollections.has(col.name);
-          const useDeltaForCol = isDelta && !(options.reconcileMemos && isMemoCol);
+          const colCursor = this.getCollectionSyncTime(col.name);
+          const useDeltaForCol = Boolean(isDelta && colCursor && !(options.reconcileMemos && isMemoCol));
 
           const colDeletedIds = new Set();
           for (const k of knownDeletions) {
@@ -1834,11 +2126,11 @@
           }
 
           if (useDeltaForCol) {
-            // Delta path: Fetch remote documents modified since last sync.
+            // Delta path: Fetch remote documents modified since this collection's last successful sync.
             // Widen clock-skew buffer to 5 min so edits from other devices are never missed.
             try {
               const forceUploadIds = new Set();
-              const safeSince = new Date(Math.max(0, new Date(this.lastSyncTime).getTime() - 300000)).toISOString();
+              const safeSince = new Date(Math.max(0, new Date(colCursor).getTime() - 300000)).toISOString();
               const updatedDocs = await this.queryUpdatedDocuments(col.name, safeSince);
               if (updatedDocs && updatedDocs.length > 0) {
                 for (const remoteItem of updatedDocs) {
@@ -1897,7 +2189,7 @@
               }
 
               // PUSH LOCAL DELTA: Scan localList for records created or updated after lastSyncTime (or flagged for conflict push)
-              const lastSyncMs = new Date(this.lastSyncTime).getTime();
+              const lastSyncMs = new Date(colCursor).getTime();
               const localDeltaUploads = localList.filter(item => {
                 if (!item || !item[col.idKey]) return false;
                 const rId = String(item[col.idKey]);
@@ -1941,9 +2233,24 @@
                   }
                 }
               }
+
+              // Advance only THIS collection's sync cursor after it succeeds
+              this.setCollectionSyncTime(col.name, syncStartTime);
             } catch (deltaErr) {
-              console.warn(`Delta query for ${col.name} failed, falling back to standard list:`, deltaErr.message);
-              // Fallback to full list for this collection
+              const errMsg = String((deltaErr && deltaErr.message) || '');
+              const isQueryRejected = /\(400\)/.test(errMsg);
+              if (!isQueryRejected) {
+                // Transient network/timeout error: do NOT escalate into a 20MB full list download.
+                // Keep this collection's cursor unchanged so the next cycle retries the fast delta.
+                console.warn(`Delta query for ${col.name} timed out/failed (preserving cursor for fast retry):`, errMsg);
+                failedCount++;
+                failedCollections.push(col.name);
+                lastErr = deltaErr;
+                return;
+              }
+
+              console.warn(`Delta query for ${col.name} rejected (400), falling back to paginated list:`, errMsg);
+              // Fallback to paginated full list only when query itself was rejected
               try {
                 const remoteList = await this.listDocuments(col.name);
                 const { merged, itemsToUpload, updatedRemoteCount } = this.mergeArray(localList, remoteList, col.idKey, colDeletedIds, col.name);
@@ -1971,19 +2278,22 @@
                     await this.batchWrite(uploadOps);
                   }
                 }
+                this.setCollectionSyncTime(col.name, syncStartTime);
               } catch (listErr) {
                 failedCount++;
+                failedCollections.push(col.name);
                 lastErr = listErr;
               }
             }
           } else {
-            // Full reconciliation path
+            // Full reconciliation path (paginated so mobile connections stay responsive)
             let remoteList = [];
             try {
               remoteList = await this.listDocuments(col.name);
             } catch (listErr) {
               console.warn(`Could not list remote ${col.name}:`, listErr.message);
               failedCount++;
+              failedCollections.push(col.name);
               lastErr = listErr;
               return;
             }
@@ -2024,35 +2334,24 @@
                 }
               }
             }
+
+            this.setCollectionSyncTime(col.name, syncStartTime);
           }
         };
 
-        // Run sync in parallel batches of 3 collections to minimize network latency while avoiding socket saturation
-        const PARALLEL_BATCH_SIZE = 3;
-        for (let i = 0; i < collections.length; i += PARALLEL_BATCH_SIZE) {
-          const colBatch = collections.slice(i, i + PARALLEL_BATCH_SIZE);
+        // Run sync in parallel batches (3 for lightweight delta, 2 for full reconciliation to avoid mobile bandwidth saturation)
+        const PARALLEL_BATCH_SIZE = isDelta ? 3 : 2;
+        for (let i = 0; i < collectionsToSync.length; i += PARALLEL_BATCH_SIZE) {
+          const colBatch = collectionsToSync.slice(i, i + PARALLEL_BATCH_SIZE);
           await Promise.all(colBatch.map(col => syncSingleCollection(col)));
         }
 
-        if (failedCount === collections.length) {
+        if (failedCount === collectionsToSync.length) {
           throw new Error(lastErr ? lastErr.message : 'All remote collections unreachable');
         }
 
         const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.lastSyncLatencyMs = Math.max(1, Math.round(endTime - startTime));
-        this.lastSyncTime = syncStartTime;
-        if (!isDelta) {
-          this.lastFullSyncTime = syncStartTime;
-        }
-        try {
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(this.STORAGE_KEY_LAST_SYNC, this.lastSyncTime);
-            if (!isDelta) {
-              localStorage.setItem(this.STORAGE_KEY_LAST_FULL_SYNC, this.lastFullSyncTime);
-            }
-          }
-        } catch (_) {}
-        this.updateStatus('online', `Sync complete (${this.lastSyncLatencyMs}ms)`);
 
         // If changes were made to local state, heal lifecycle first, then resequence sno, rebuild indexes, and persist
         if (anyUpdates && typeof window !== 'undefined') {
@@ -2067,19 +2366,55 @@
               try { window.DBManager._rebuildIndexes(); } catch (_) {}
             }
             if (typeof window.DBManager.scheduleVaultFlush === 'function') {
-              window.DBManager.scheduleVaultFlush(500);
+              window.DBManager.scheduleVaultFlush(1500);
             }
           }
           if (typeof window.dispatchEvent === 'function') {
             try {
               window.dispatchEvent(new CustomEvent('mava:cloud-synced', {
-                detail: { updated: anyUpdates, timestamp: this.lastSyncTime }
+                detail: { updated: anyUpdates, timestamp: syncStartTime }
               }));
             } catch (_) {}
           }
         }
 
-        return { success: true, updated: anyUpdates, timestamp: this.lastSyncTime };
+        // Partial failure guard: NEVER advance global lastSyncTime when any collection failed,
+        // so missed collections are cleanly retried without losing updates!
+        if (failedCount > 0) {
+          const errMsg = lastErr ? lastErr.message : `${failedCount} collection(s) failed`;
+          const isAuthErr = /\(401\)/.test(errMsg || '');
+          this.updateStatus(
+            isAuthErr ? 'error' : 'offline',
+            `Partial sync: ${failedCollections.length} collection(s) timed out, retrying...`
+          );
+          this.queueSync(5000);
+          return {
+            success: false,
+            partial: true,
+            updated: anyUpdates,
+            failedCollections,
+            error: errMsg,
+            timestamp: this.lastSyncTime || syncStartTime
+          };
+        }
+
+        if (!isTargetedSync) {
+          this.lastSyncTime = syncStartTime;
+          if (!isDelta) {
+            this.lastFullSyncTime = syncStartTime;
+          }
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(this.STORAGE_KEY_LAST_SYNC, this.lastSyncTime);
+              if (!isDelta) {
+                localStorage.setItem(this.STORAGE_KEY_LAST_FULL_SYNC, this.lastFullSyncTime);
+              }
+            }
+          } catch (_) {}
+        }
+        this.updateStatus('online', `Sync complete (${this.lastSyncLatencyMs}ms)`);
+
+        return { success: true, updated: anyUpdates, timestamp: this.lastSyncTime || syncStartTime };
       } catch (err) {
         console.warn('Cloud sync error (local database safely protected):', err.message);
         const isAuthErr = /\(401\)/.test(err.message || '');
@@ -2166,10 +2501,10 @@
               onActivity();
               if (this._isAppBooting()) return;
               if (this.isEnabled() && !this.syncInProgress) {
-                // Also drain queue and reconcile memos when returning to foreground on iOS/Web
+                // Drain queue and run fast delta + memo reconciliation when returning to foreground
                 this.drainPendingQueue()
-                  .then(() => this.queueSync(200, { reconcileMemos: true }))
-                  .catch(() => this.queueSync(200, { reconcileMemos: true }));
+                  .then(() => this.queueSync(250, { reconcileMemos: true }))
+                  .catch(() => this.queueSync(250, { reconcileMemos: true }));
               }
             }
           });
@@ -2189,6 +2524,29 @@
               document.addEventListener(evt, handleUserInteraction, { passive: true });
             } catch (_) {}
           });
+        }
+
+        // Native iOS / Android Capacitor appStateChange resume listener
+        // On iOS WKWebView with Face ID curtain, native appStateChange fires reliably even when visibilitychange lags.
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App &&
+            typeof window.Capacitor.Plugins.App.addListener === 'function') {
+          try {
+            window.Capacitor.Plugins.App.addListener('appStateChange', (state) => {
+              if (state && state.isActive) {
+                onActivity();
+                if (this._isAppBooting()) return;
+                if (this.isEnabled()) {
+                  // Allow 350ms for iOS network interface & Face ID resume before pulling updates
+                  setTimeout(() => {
+                    if (!this.isEnabled() || this._isAppBooting()) return;
+                    this.drainPendingQueue()
+                      .then(() => this.queueSync(100, { reconcileMemos: true }))
+                      .catch(() => this.queueSync(100, { reconcileMemos: true }));
+                  }, 350);
+                }
+              }
+            });
+          } catch (_) {}
         }
       }
 
@@ -2231,6 +2589,7 @@
       connected: false,
       abortController: null,
       reconnectTimeout: null,
+      streamUnsupported: false,
       _manuallyStopped: false
     },
 
@@ -2285,7 +2644,7 @@
 
     async startRealtimeListener() {
       if (!this.isEnabled()) return;
-      if (this.realtime.connected || this.realtime.abortController) return;
+      if (this.realtime.connected || this.realtime.abortController || this.realtime.streamUnsupported) return;
 
       const { projectId, databaseId, apiKey, collectionPrefix } = this.config;
       if (!projectId || !apiKey) return;
@@ -2320,10 +2679,16 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(targetBody),
-          signal: controller ? controller.signal : undefined
+          signal: controller ? controller.signal : undefined,
+          _noRetry: true
         });
 
         if (!res.ok) {
+          // Firestore REST :listen is gRPC-only in many environments (400/404/405/501).
+          // Stop spamming failed :listen reconnects and rely on the 3s fast-watch watermark instead.
+          if (res.status === 400 || res.status === 404 || res.status === 405 || res.status === 501) {
+            this.realtime.streamUnsupported = true;
+          }
           this.realtime.connected = false;
           this.realtime.abortController = null;
           return;
@@ -2359,10 +2724,10 @@
       } finally {
         this.realtime.connected = false;
         this.realtime.abortController = null;
-        if (this.isEnabled() && this.config.realtimeStreamEnabled && !this.realtime._manuallyStopped && typeof setTimeout !== 'undefined') {
+        if (this.isEnabled() && this.config.realtimeStreamEnabled && !this.realtime._manuallyStopped && !this.realtime.streamUnsupported && typeof setTimeout !== 'undefined') {
           if (this.realtime.reconnectTimeout) clearTimeout(this.realtime.reconnectTimeout);
           this.realtime.reconnectTimeout = setTimeout(() => {
-            if (!this.realtime.connected && !this.realtime._manuallyStopped) {
+            if (!this.realtime.connected && !this.realtime._manuallyStopped && !this.realtime.streamUnsupported) {
               this.startRealtimeListener().catch(() => {});
             }
           }, 15000);
@@ -2376,6 +2741,7 @@
     stopRealtimeListener() {
       this.realtime._manuallyStopped = true;
       this.realtime.connected = false;
+      this.stopFastWatch();
       if (this.realtime.abortController) {
         try { this.realtime.abortController.abort(); } catch (_) {}
         this.realtime.abortController = null;

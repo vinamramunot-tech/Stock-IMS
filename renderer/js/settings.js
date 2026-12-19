@@ -267,15 +267,22 @@ const Settings = {
     if (btnSyncNow) {
       btnSyncNow.addEventListener('click', async () => {
         if (!window.CloudSync) return;
-        UI.showToast("Initiating cloud synchronization...");
+        if (window.CloudSync.syncInProgress) {
+          UI.showToast("Sync already in progress...");
+          return;
+        }
+        UI.showToast("Initiating full cloud synchronization...");
         btnSyncNow.disabled = true;
         try {
           const res = await window.CloudSync.syncAll(DBManager.database, { forceFull: true });
           if (res.success) {
-            UI.showToast("Cloud sync complete! All catalog data verified.");
+            UI.showToast(res.updated ? "Cloud sync complete! Catalog updated." : "Cloud sync complete! All catalog data verified.");
             if (res.updated) App.refreshAllDisplays();
+          } else if (res.partial) {
+            if (res.updated) App.refreshAllDisplays();
+            UI.showToast("Partial sync: some collections timed out — retrying automatically.", true);
           } else {
-            UI.showToast(res.error || "Sync status updated: Local vault protected.", false);
+            UI.showToast(res.error || res.reason || "Sync status updated: Local vault protected.", true);
           }
         } catch (e) {
           UI.showToast("Cloud sync note: " + e.message, false);

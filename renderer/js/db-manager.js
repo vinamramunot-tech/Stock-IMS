@@ -542,6 +542,28 @@ const DBManager = {
       });
     }
 
+    // 6b. Strip duplicate inline base64 data URI photos from legacy memos & sales snapshots.
+    //     Views resolve photos live from the catalog item via itemId/sku, avoiding ~10MB+ vault bloat.
+    for (const memoKey of ['jewelryMemos', 'memos', 'jewelStoneMemos']) {
+      if (Array.isArray(db[memoKey])) {
+        for (const m of db[memoKey]) {
+          if (!m || !Array.isArray(m.items)) continue;
+          for (const mi of m.items) {
+            if (mi && typeof mi.image === 'string' && mi.image.startsWith('data:')) {
+              mi.image = null;
+            }
+          }
+        }
+      }
+    }
+    if (Array.isArray(db.jewelrySales)) {
+      for (const s of db.jewelrySales) {
+        if (s && s.itemSnapshot && typeof s.itemSnapshot.image === 'string' && s.itemSnapshot.image.startsWith('data:')) {
+          s.itemSnapshot.image = null;
+        }
+      }
+    }
+
     // 7. Automatically heal and reconcile jewelrySales array from sold items and memos
     this.healJewelrySales(db);
   },

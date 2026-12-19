@@ -888,25 +888,40 @@
       const fileName = (customPath || 'mava_gems_stock.db').split('/').pop() || 'mava_gems_stock.db';
       const content = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
 
-      // 1. Update IndexedDB cache (unlimited quota, persistent on iOS)
+      // 1. Update IndexedDB cache immediately (unlimited quota, fast non-blocking primary store on iOS)
       await idbSet("vault_" + fileName, content);
       await idbSet("lastActiveDbPath", fileName);
 
-      // 2. Capacitor Native Filesystem (iOS Documents directory)
+      // 2. Capacitor Native Filesystem (iOS Documents directory) — throttled & deferred off the hot sync path
+      //    so 30MB+ gzip/AES-256/base64 encoding never freezes the WKWebView UI thread or stalls network syncs.
       const fs = getCapacitorPlugin('Filesystem');
       if (fs) {
-        try {
-          const base64Data = await encodeVaultPayload(content);
-          await fs.writeFile({
-            path: fileName,
-            data: base64Data,
-            directory: 'DOCUMENTS',
-            recursive: true
-          });
-          return { success: true, path: fileName };
-        } catch (capErr) {
-          console.warn("Capacitor writeFile failed:", capErr.message);
+        window._mavaPendingCapMirror = { fileName, content };
+        if (!window._mavaCapMirrorTimer) {
+          const MIRROR_THROTTLE_MS = 30000;
+          const now = Date.now();
+          const lastMirrorAt = window._mavaLastCapMirrorAt || 0;
+          const delay = Math.max(1500, MIRROR_THROTTLE_MS - (now - lastMirrorAt));
+          window._mavaCapMirrorTimer = setTimeout(async () => {
+            window._mavaCapMirrorTimer = null;
+            const pending = window._mavaPendingCapMirror;
+            window._mavaPendingCapMirror = null;
+            if (!pending) return;
+            try {
+              const base64Data = await encodeVaultPayload(pending.content);
+              await fs.writeFile({
+                path: pending.fileName,
+                data: base64Data,
+                directory: 'DOCUMENTS',
+                recursive: true
+              });
+              window._mavaLastCapMirrorAt = Date.now();
+            } catch (capErr) {
+              console.warn("Capacitor background writeFile note:", capErr.message);
+            }
+          }, delay);
         }
+        return { success: true, path: fileName };
       }
 
       // 3. Desktop Tauri IPC (macOS / Windows)

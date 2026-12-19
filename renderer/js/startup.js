@@ -89,19 +89,40 @@ const Startup = {
     if (btnPopoverSync) {
       btnPopoverSync.addEventListener('click', async (e) => {
         e.stopPropagation();
-        if (window.CloudSync && typeof window.CloudSync.syncAll === 'function') {
-          const spinIcon = document.getElementById('popover-sync-spin-icon');
-          if (spinIcon) spinIcon.classList.add('rotating');
-          btnPopoverSync.disabled = true;
-          try {
-            await window.CloudSync.syncAll(DBManager.database, { forceFull: true });
-            if (window.App && typeof window.App.refreshAllDisplays === 'function') {
+        if (!window.CloudSync || typeof window.CloudSync.syncAll !== 'function') return;
+        if (window.CloudSync.syncInProgress) {
+          if (window.UI) UI.showToast("Sync already in progress...");
+          return;
+        }
+        const spinIcon = document.getElementById('popover-sync-spin-icon');
+        if (spinIcon) spinIcon.classList.add('rotating');
+        btnPopoverSync.disabled = true;
+        try {
+          const now = Date.now();
+          const forceFull = Boolean(this._lastFastSyncAt && (now - this._lastFastSyncAt) < 8000);
+          const res = await window.CloudSync.syncAll(
+            DBManager.database,
+            forceFull ? { forceFull: true } : { reconcileMemos: true }
+          );
+          if (res && res.success) {
+            this._lastFastSyncAt = (!forceFull && !res.updated) ? Date.now() : 0;
+            if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
               window.App.refreshAllDisplays();
             }
-          } finally {
-            btnPopoverSync.disabled = false;
-            if (spinIcon) spinIcon.classList.remove('rotating');
+            if (window.UI) {
+              UI.showToast(res.updated ? "Catalog updated from cloud!" : (forceFull ? "Full catalog verified!" : "Already up to date!"));
+            }
+          } else if (res && res.partial) {
+            if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+              window.App.refreshAllDisplays();
+            }
+            if (window.UI) UI.showToast("Partial sync: some items timed out, retrying...", true);
+          } else if (window.UI) {
+            UI.showToast((res && (res.error || res.reason)) || "Sync deferred (offline)", true);
           }
+        } finally {
+          btnPopoverSync.disabled = false;
+          if (spinIcon) spinIcon.classList.remove('rotating');
         }
       });
     }
@@ -130,13 +151,42 @@ const Startup = {
     const btnMobileSync = document.getElementById('btn-mobile-sync-cloud');
     if (btnMobileSync) {
       btnMobileSync.addEventListener('click', async () => {
-        if (window.CloudSync && typeof window.CloudSync.syncAll === 'function') {
-          if (window.UI) UI.showToast("Synchronizing with cloud catalog...");
-          await window.CloudSync.syncAll(DBManager.database, { forceFull: true });
-          if (window.UI) UI.showToast("Cloud sync complete!");
-          if (window.App && typeof window.App.refreshAllDisplays === 'function') {
-            window.App.refreshAllDisplays();
+        if (!window.CloudSync || typeof window.CloudSync.syncAll !== 'function') return;
+        if (window.CloudSync.syncInProgress) {
+          if (window.UI) UI.showToast("Sync already in progress...");
+          return;
+        }
+        btnMobileSync.disabled = true;
+        btnMobileSync.classList.add('syncing');
+        try {
+          const now = Date.now();
+          const forceFull = Boolean(this._lastFastSyncAt && (now - this._lastFastSyncAt) < 8000);
+          if (window.UI) {
+            UI.showToast(forceFull ? "Running full catalog verification..." : "Checking cloud for latest updates...");
           }
+          const res = await window.CloudSync.syncAll(
+            DBManager.database,
+            forceFull ? { forceFull: true } : { reconcileMemos: true }
+          );
+          if (res && res.success) {
+            this._lastFastSyncAt = (!forceFull && !res.updated) ? Date.now() : 0;
+            if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+              window.App.refreshAllDisplays();
+            }
+            if (window.UI) {
+              UI.showToast(res.updated ? "Catalog updated from cloud!" : (forceFull ? "Full catalog verified!" : "Already up to date!"));
+            }
+          } else if (res && res.partial) {
+            if (res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+              window.App.refreshAllDisplays();
+            }
+            if (window.UI) UI.showToast("Partial sync: some items timed out, retrying...", true);
+          } else if (window.UI) {
+            UI.showToast((res && (res.error || res.reason)) || "Sync deferred (offline)", true);
+          }
+        } finally {
+          btnMobileSync.disabled = false;
+          btnMobileSync.classList.remove('syncing');
         }
       });
     }
