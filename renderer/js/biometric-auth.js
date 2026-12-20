@@ -11,6 +11,8 @@ const BiometricAuth = {
   biometryType: 'none', // 'faceId' | 'touchId' | 'passcode' | 'none'
   isAvailable: false,
   lastBackgroundTime: 0,
+  lastUnlockTime: 0,
+  resumeGraceMs: 4000,
 
   /**
    * Check if Face ID protection is enabled by user
@@ -353,6 +355,7 @@ const BiometricAuth = {
    * Smoothly fade out lock screen once authenticated
    */
   unlockApp() {
+    this.lastUnlockTime = Date.now();
     document.documentElement.classList.remove('vault-locked');
     const lockScreen = document.getElementById('biometric-lock-screen');
     if (lockScreen) {
@@ -479,8 +482,14 @@ const BiometricAuth = {
    */
   handleAppResume() {
     if (!this.isFaceIdEnabled()) return;
-    
-    // Automatically lock immediately upon returning from background and auto-fire Face ID
+    // Prevent re-entry loop while Face ID system sheet is active or immediately after unlocking
+    if (this.isCurrentlyAuthenticating) return;
+    if (document.documentElement.classList.contains('vault-locked')) return;
+    const now = Date.now();
+    if (this.lastUnlockTime && (now - this.lastUnlockTime) < this.resumeGraceMs) return;
+    if (this.lastBackgroundTime && (now - this.lastBackgroundTime) < 1500) return;
+
+    // Automatically lock upon returning from background and auto-fire Face ID
     this.lockApp();
     const statusEl = document.getElementById('biometric-lock-status');
     if (statusEl) {

@@ -31,6 +31,8 @@ const App = {
     try { this.initCommandPalette(); } catch (e) { console.error("initCommandPalette error:", e); }
     try { this.initGlobalPowerShortcuts(); } catch (e) { console.error("initGlobalPowerShortcuts error:", e); }
     try { this.initFullscreenLightbox(); } catch (e) { console.error("initFullscreenLightbox error:", e); }
+    try { this.initLogs(); } catch (e) { console.error("initLogs error:", e); }
+    try { this.initAccessibility(); } catch (e) { console.error("initAccessibility error:", e); }
 
     // 2. Tab switching navigation listeners
     const navItems = document.querySelectorAll('.nav-item[data-target]');
@@ -42,22 +44,17 @@ const App = {
     });
 
 
-    // 3. Modal close elements wire up
+    // 3. Modal close elements wire up — close ONLY the button's own parent modal
     const closeTriggers = document.querySelectorAll('.modal-close-trigger');
     closeTriggers.forEach(btn => {
       btn.addEventListener('click', () => {
         const parentModal = btn.closest('.modal-overlay');
         if (parentModal && parentModal.id) {
           UI.closeModal(parentModal.id);
+          if (parentModal.id === 'modal-jewelry-item') {
+            UI.resetForm();
+          }
         }
-        UI.closeModal('modal-jewelry-item');
-        UI.resetForm();
-        UI.closeModal('modal-gold-rate');
-        UI.closeModal('modal-usd-rate');
-        UI.closeModal('modal-erase-confirm');
-        UI.closeModal('modal-clear-logs-confirm');
-        UI.closeModal('modal-generic-confirm');
-        UI.closeModal('modal-generic-prompt');
       });
     });
 
@@ -204,12 +201,18 @@ const App = {
       btnCloseMobileMenu.addEventListener('click', () => {
         mobileMenuOverlay.classList.add('hidden');
         document.body.classList.remove('modal-open');
+        if (this.dirtyTabs && this.dirtyTabs.has(this.activeTab || 'tab-catalog')) {
+          this.refreshAllDisplays();
+        }
       });
       // Click outside content to close
       mobileMenuOverlay.addEventListener('click', (e) => {
         if (e.target === mobileMenuOverlay) {
           mobileMenuOverlay.classList.add('hidden');
           document.body.classList.remove('modal-open');
+          if (this.dirtyTabs && this.dirtyTabs.has(this.activeTab || 'tab-catalog')) {
+            this.refreshAllDisplays();
+          }
         }
       });
     }
@@ -222,7 +225,7 @@ const App = {
         mobileMenuOverlay.classList.add('hidden');
         document.body.classList.remove('modal-open');
 
-        if (action === 'tab-jewelry-analyzer' || action === 'tab-catalog' || action === 'tab-jewelry-sales' || action === 'tab-emerald-catalog' || action === 'tab-memos' || action === 'tab-logs' || action === 'tab-settings' || action === 'tab-stone-catalog' || action === 'tab-jewel-stone-memos' || action === 'tab-jewelry-memos' || action === 'tab-jewelry-photos' || action === 'tab-emerald-photos') {
+        if (action === 'tab-jewelry-analyzer' || action === 'tab-catalog' || action === 'tab-jewelry-sales' || action === 'tab-emerald-catalog' || action === 'tab-emerald-analysis' || action === 'tab-emerald-sales' || action === 'tab-memos' || action === 'tab-logs' || action === 'tab-settings' || action === 'tab-stone-catalog' || action === 'tab-jewel-stone-memos' || action === 'tab-jewelry-memos' || action === 'tab-jewelry-photos' || action === 'tab-emerald-photos') {
           this.switchTab(action);
         } else if (action === 'add-jewelry') {
           const goldRate = Number(DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0);
@@ -296,6 +299,56 @@ const App = {
     }
 
     this.initLauncherKeyboardNav();
+
+    // Header Suite Switcher Dropdown
+    const btnSuiteSwitcher = document.getElementById('btn-suite-switcher');
+    const suiteMenu = document.getElementById('suite-dropdown-menu');
+    if (btnSuiteSwitcher && suiteMenu) {
+      btnSuiteSwitcher.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.rates-popover:not(.hidden), .toolbar-overflow-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+        suiteMenu.classList.toggle('hidden');
+      });
+      suiteMenu.querySelectorAll('.suite-dropdown-item[data-suite]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const suite = btn.getAttribute('data-suite');
+          suiteMenu.classList.add('hidden');
+          if (suite) this.launchApp(suite);
+        });
+      });
+    }
+
+    // Header Unified Rates Chip & Popover
+    const btnRatesChip = document.getElementById('btn-rates-chip');
+    const ratesPopover = document.getElementById('rates-popover');
+    if (btnRatesChip && ratesPopover) {
+      btnRatesChip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.suite-dropdown-menu:not(.hidden), .toolbar-overflow-menu:not(.hidden)').forEach(m => m.classList.add('hidden'));
+        ratesPopover.classList.toggle('hidden');
+      });
+      ratesPopover.querySelectorAll('#btn-edit-gold-rate, #btn-edit-usd-rate').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ratesPopover.classList.add('hidden');
+        });
+      });
+    }
+
+    // Back-to-Catalog buttons on Photo Gallery views
+    const btnPhotosBack = document.getElementById('btn-photos-back-to-catalog');
+    if (btnPhotosBack) btnPhotosBack.addEventListener('click', () => this.switchTab('tab-catalog'));
+    const btnEmPhotosBack = document.getElementById('btn-emerald-photos-back-to-catalog');
+    if (btnEmPhotosBack) btnEmPhotosBack.addEventListener('click', () => this.switchTab('tab-emerald-catalog'));
+
+    // Close any open overflow menus or popovers when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.row-overflow-wrap, .toolbar-overflow-wrap, .rates-popover-wrap, .suite-dropdown-wrap')) {
+        document.querySelectorAll('.row-overflow-menu:not(.hidden), .toolbar-overflow-menu:not(.hidden), .rates-popover:not(.hidden), .suite-dropdown-menu:not(.hidden)').forEach(m => {
+          m.classList.add('hidden');
+        });
+      }
+    });
 
     // Real-Time Cloud Sync Listener: auto-refresh UI displays whenever remote updates land
     if (typeof window !== 'undefined' && window.addEventListener) {
@@ -453,7 +506,51 @@ const App = {
     if (pathEl) pathEl.textContent = DBManager.activePath || '';
   },
 
+  ADMIN_TABS: [
+    'tab-jewelry-analyzer',
+    'tab-jewelry-sales',
+    'tab-jewelry-memos',
+    'tab-memos',
+    'tab-emerald-sales',
+    'tab-emerald-analysis',
+    'tab-jewel-stone-memos',
+    'tab-logs',
+    'tab-settings'
+  ],
+
+  isShowroomMode() {
+    return Boolean(typeof document !== 'undefined' && document.body && document.body.classList.contains('showroom-client-mode'));
+  },
+
+  getSuiteCatalogTab(suite) {
+    const s = suite || this.activeApp || 'jewelry';
+    if (typeof window !== 'undefined' && window.TAB_REGISTRY) {
+      return window.TAB_REGISTRY.getDefaultTab(s);
+    }
+    if (s === 'emerald') return 'tab-emerald-catalog';
+    if (s === 'stone') return 'tab-stone-catalog';
+    return 'tab-catalog';
+  },
+
+  isAdminTab(tabId) {
+    if (typeof window !== 'undefined' && window.TAB_REGISTRY) {
+      return window.TAB_REGISTRY.isAdminTab(tabId);
+    }
+    return this.ADMIN_TABS.includes(tabId);
+  },
+
   switchTab(tabId) {
+    // Enforce Showroom privacy programmatically via TAB_REGISTRY: never allow admin/financial tabs while in Showroom Mode
+    if (this.isShowroomMode() && this.isAdminTab(tabId)) {
+      const fallbackTab = this.getSuiteCatalogTab();
+      const currentlyVisible = document.querySelector('.tab-content:not(.hidden)');
+      if (currentlyVisible && !this.isAdminTab(currentlyVisible.id)) {
+        UI.showToast('Exit Showroom Mode to access trade & admin tools.');
+        return;
+      }
+      tabId = fallbackTab;
+    }
+
     this.activeTab = tabId;
 
     // Nav active toggle
@@ -622,7 +719,19 @@ const App = {
         } else if (target === 'menu') {
           const mobileMenuOverlay = document.getElementById('mobile-menu-overlay');
           if (mobileMenuOverlay) {
+            const willOpen = mobileMenuOverlay.classList.contains('hidden');
             mobileMenuOverlay.classList.toggle('hidden');
+            if (willOpen) {
+              document.body.classList.add('modal-open');
+            } else {
+              const anyOtherModal = document.querySelector('.modal-overlay:not(.hidden)');
+              if (!anyOtherModal) {
+                document.body.classList.remove('modal-open');
+                if (this.dirtyTabs && this.dirtyTabs.has(this.activeTab || 'tab-catalog')) {
+                  this.refreshAllDisplays();
+                }
+              }
+            }
           }
         }
       });
@@ -657,11 +766,9 @@ const App = {
 
     // If client mode enabled and currently on an admin/financial tab, switch to Catalog presentation tab
     if (isShowroom) {
-      const adminTabs = ['tab-jewelry-analyzer', 'tab-jewelry-sales', 'tab-jewelry-memos', 'tab-memos', 'tab-emerald-sales', 'tab-emerald-analysis', 'tab-jewel-stone-memos', 'tab-logs', 'tab-settings'];
       const activeTabEl = document.querySelector('.tab-content:not(.hidden)');
-      if (activeTabEl && adminTabs.includes(activeTabEl.id)) {
-        const fallbackTab = this.activeApp === 'emerald' ? 'tab-emerald-catalog' : (this.activeApp === 'stone' ? 'tab-stone-catalog' : 'tab-catalog');
-        this.switchTab(fallbackTab);
+      if (activeTabEl && this.ADMIN_TABS.includes(activeTabEl.id)) {
+        this.switchTab(this.getSuiteCatalogTab());
       }
     }
 
@@ -684,6 +791,18 @@ const App = {
     if (desktopBtn) {
       desktopBtn.title = isShowroom ? 'Exit Client Showroom View' : 'Toggle Client Showroom View (Hides trade margins & costs)';
     }
+  },
+
+  initAccessibility() {
+    if (typeof document === 'undefined' || !document.querySelectorAll) return;
+    // Guarantee every modal close button & icon-only button has an accessible aria-label
+    document.querySelectorAll('.btn-close:not([aria-label])').forEach(btn => {
+      btn.setAttribute('aria-label', btn.getAttribute('title') || 'Close dialog');
+    });
+    document.querySelectorAll('button.btn-icon:not([aria-label]), button.btn-view-toggle:not([aria-label])').forEach(btn => {
+      const label = btn.getAttribute('title') || (btn.textContent || '').trim();
+      if (label) btn.setAttribute('aria-label', label);
+    });
   },
 
   initLogs() {
@@ -798,25 +917,25 @@ const App = {
     filtered.forEach(log => {
       const row = document.createElement('tr');
       
-      const badgeClass = log.action.toLowerCase() === 'gold_rate_update' ? 'gold' : log.action.toLowerCase();
-      const actionLabel = log.action.replace(/_/g, ' ');
+      const badgeClass = UI.escapeHtml((log.action || 'info').toLowerCase() === 'gold_rate_update' ? 'gold' : (log.action || 'info').toLowerCase());
+      const actionLabel = UI.escapeHtml((log.action || 'INFO').replace(/_/g, ' '));
 
       const timeFormatted = new Date(log.timestamp).toLocaleString('en-IN', {
         day: '2-digit', month: 'short', year: 'numeric',
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       });
 
-      // Diff visual rendering if edits exist
+      // Diff visual rendering if edits exist (strictly escaped)
       let diffHtml = '';
       if (log.changes && log.changes.length > 0) {
         diffHtml = `<div class="log-diff-box" style="margin-top:6px;">`;
         log.changes.forEach(c => {
           diffHtml += `
             <div class="log-diff-item">
-              <span class="diff-field">${c.field}:</span>
-              <span class="diff-old">${c.old}</span>
+              <span class="diff-field">${UI.escapeHtml(String(c.field ?? ''))}:</span>
+              <span class="diff-old">${UI.escapeHtml(String(c.old ?? ''))}</span>
               <span class="diff-arrow">&rarr;</span>
-              <span class="diff-new">${c.new}</span>
+              <span class="diff-new">${UI.escapeHtml(String(c.new ?? ''))}</span>
             </div>
           `;
         });
@@ -936,28 +1055,9 @@ const App = {
 
     if (!btnLight || !btnDark || !btnReset) return;
 
-    // Reset styles
-    btnLight.style.borderColor = 'var(--border-light)';
-    btnLight.style.backgroundColor = 'transparent';
-    btnLight.style.color = 'var(--text-main)';
-    btnDark.style.borderColor = 'var(--border-light)';
-    btnDark.style.backgroundColor = 'transparent';
-    btnDark.style.color = 'var(--text-main)';
-    btnReset.style.borderColor = 'var(--border-light)';
-    btnReset.style.backgroundColor = 'transparent';
-    btnReset.style.color = 'var(--text-main)';
-
-    // Set active style
-    let activeBtn;
-    if (theme === 'light') activeBtn = btnLight;
-    else if (theme === 'dark') activeBtn = btnDark;
-    else activeBtn = btnReset;
-
-    if (activeBtn) {
-      activeBtn.style.borderColor = 'var(--border-dark)';
-      activeBtn.style.backgroundColor = 'var(--text-main)';
-      activeBtn.style.color = 'var(--bg-card)';
-    }
+    [btnLight, btnDark, btnReset].forEach(b => b.classList.remove('is-active'));
+    const activeBtn = theme === 'light' ? btnLight : (theme === 'dark' ? btnDark : btnReset);
+    if (activeBtn) activeBtn.classList.add('is-active');
   },
 
   renderJewelryPhotos() {
@@ -968,23 +1068,24 @@ const App = {
     const queryInput = document.getElementById('photo-search-input');
     const query = queryInput ? queryInput.value.toLowerCase().trim() : '';
 
-    // Retrieve all active items
+    // Retrieve all active items & compute canonical S.No map via shared CatalogFilter
     const allItems = DBManager.getItems();
-    const activeDbItems = allItems.filter(i => i.status !== 'Sold');
-
-    // Canonical S.No map for active inventory items in the database
-    activeDbItems.sort((a, b) => {
-      const snoA = (typeof a.sno === 'number' && !isNaN(a.sno) && a.sno > 0) ? a.sno : Infinity;
-      const snoB = (typeof b.sno === 'number' && !isNaN(b.sno) && b.sno > 0) ? b.sno : Infinity;
-      if (snoA !== snoB) return snoA - snoB;
-      const tA = a.createdAt ? new Date(a.createdAt).getTime() : Number(a.id?.split('_')[1] || 0);
-      const tB = b.createdAt ? new Date(b.createdAt).getTime() : Number(b.id?.split('_')[1] || 0);
-      return tA - tB;
-    });
-    const itemSnoMap = new Map();
-    activeDbItems.forEach((it, idx) => {
-      itemSnoMap.set(it.id, it.sno || (idx + 1));
-    });
+    const itemSnoMap = (typeof window !== 'undefined' && window.CatalogFilter)
+      ? window.CatalogFilter.getSnoMap(allItems)
+      : (() => {
+          const activeDbItems = allItems.filter(i => i.status !== 'Sold');
+          activeDbItems.sort((a, b) => {
+            const snoA = (typeof a.sno === 'number' && !isNaN(a.sno) && a.sno > 0) ? a.sno : Infinity;
+            const snoB = (typeof b.sno === 'number' && !isNaN(b.sno) && b.sno > 0) ? b.sno : Infinity;
+            if (snoA !== snoB) return snoA - snoB;
+            const tA = a.createdAt ? new Date(a.createdAt).getTime() : Number(a.id?.split('_')[1] || 0);
+            const tB = b.createdAt ? new Date(b.createdAt).getTime() : Number(b.id?.split('_')[1] || 0);
+            return tA - tB;
+          });
+          const m = new Map();
+          activeDbItems.forEach((it, idx) => m.set(it.id, it.sno || (idx + 1)));
+          return m;
+        })();
 
     // Filter items: exclude sold pieces and match search query (SKU, Name, Category, or S.No)
     let filtered = allItems.filter(item => {
@@ -1043,15 +1144,9 @@ const App = {
         </div>
       `;
 
-      // Allow clicking the photo card to view details or add photo
+      // Always open Detail view consistently (Detail modal provides "+ Upload Photo" if missing)
       card.addEventListener('click', () => {
-        if (!item.image) {
-          document.getElementById('jewelry-modal-title').textContent = "Edit Jewelry Piece & Add Photo";
-          UI.loadItemIntoForm(item);
-          UI.openModal('modal-jewelry-item');
-        } else {
-          this.openJewelryDetailModal(item);
-        }
+        this.openJewelryDetailModal(item);
       });
 
       fragment.appendChild(card);
@@ -1188,22 +1283,16 @@ const App = {
     document.getElementById('detail-jewelry-sku').textContent = item.sku || 'SKU-NONE';
     document.getElementById('detail-jewelry-category').textContent = item.category || 'Jewelry';
 
-    // 3. Status Badge
+    // 3. Status Badge (unified via CatalogFilter)
     const statusBadge = document.getElementById('detail-jewelry-status');
     if (statusBadge) {
       statusBadge.className = 'badge-status';
-      let statusClass = 'stock';
-      let statusLabel = 'In Stock';
-      const normStatus = (item.status || '').toLowerCase();
-      if (item.sold || normStatus === 'sold') {
-        statusClass = 'sold';
-        statusLabel = 'Sold';
-      } else if (item.memoId || normStatus === 'issued' || normStatus === 'on memo') {
-        statusClass = 'memo';
-        statusLabel = 'On Memo';
-      }
+      const label = (typeof window !== 'undefined' && window.CatalogFilter)
+        ? window.CatalogFilter.statusLabel(item)
+        : ((item.sold || (item.status || '').toLowerCase() === 'sold') ? 'Sold' : ((item.memoId || ['issued', 'on memo'].includes((item.status || '').toLowerCase())) ? 'On Memo' : 'In Stock'));
+      const statusClass = label === 'Sold' ? 'sold' : (label === 'On Memo' ? 'memo' : 'stock');
       statusBadge.classList.add(statusClass);
-      statusBadge.textContent = statusLabel;
+      statusBadge.textContent = label;
     }
 
     // 4. Metals List
@@ -1218,7 +1307,8 @@ const App = {
         netMetals.forEach(m => {
           const div = document.createElement('div');
           const valTag = (!isShowroomMode && (m.directValue || m.totalValue)) ? ` · <span style="color: var(--text-gold-light); font-weight: 600;">₹${Number(m.directValue || m.totalValue).toLocaleString('en-IN')} (Direct Value)</span>` : '';
-          div.innerHTML = `<strong>${m.name || 'Metal'} (${m.karat}KT Gold):</strong> Gross: ${Number(m.grossWeight || 0).toFixed(3)}g (Net: ${Number(m.netWeight || 0).toFixed(3)}g, Wastage: ${Number(m.wastage || 0).toFixed(2)}%)${valTag}`;
+          const ktPart = (m.karat !== undefined && m.karat !== null && String(m.karat).trim() !== '') ? `${UI.escapeHtml(String(m.karat))}KT Gold` : 'Gold';
+          div.innerHTML = `<strong>${UI.escapeHtml(m.name || 'Metal')} (${ktPart}):</strong> Gross: ${Number(m.grossWeight || 0).toFixed(3)}g (Net: ${Number(m.netWeight || 0).toFixed(3)}g, Wastage: ${Number(m.wastage || 0).toFixed(2)}%)${valTag}`;
           metalsList.appendChild(div);
         });
       }
@@ -1457,11 +1547,11 @@ const App = {
       const action = item.getAttribute('data-action');
       let show = false;
       if (appName === 'jewelry') {
-        show = ['tab-jewelry-analyzer', 'tab-catalog', 'tab-jewelry-photos', 'tab-jewelry-memos', 'tab-jewelry-sales', 'tab-logs', 'tab-settings', 'add-jewelry', 'add-jewelry-memo'].includes(action);
+        show = ['tab-jewelry-analyzer', 'tab-catalog', 'tab-jewelry-photos', 'tab-jewelry-memos', 'tab-jewelry-sales', 'tab-logs', 'tab-settings', 'add-jewelry', 'add-jewelry-memo', 'switch-app'].includes(action);
       } else if (appName === 'emerald') {
-        show = ['tab-emerald-catalog', 'tab-emerald-analysis', 'tab-emerald-photos', 'tab-memos', 'tab-emerald-sales', 'tab-logs', 'tab-settings', 'add-emerald', 'add-memo'].includes(action);
+        show = ['tab-emerald-catalog', 'tab-emerald-analysis', 'tab-emerald-photos', 'tab-memos', 'tab-emerald-sales', 'tab-logs', 'tab-settings', 'add-emerald', 'add-memo', 'switch-app'].includes(action);
       } else if (appName === 'stone') {
-        show = ['tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-logs', 'tab-settings', 'add-stone', 'add-jewel-stone-memo'].includes(action);
+        show = ['tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-logs', 'tab-settings', 'add-stone', 'add-jewel-stone-memo', 'switch-app'].includes(action);
       }
       
       if (show) {
@@ -1566,100 +1656,32 @@ const App = {
       const workspace = document.getElementById('app-workspace');
       if (!workspace || workspace.classList.contains('hidden')) return;
 
-      // When user is typing inside an input/textarea/select, allow smooth navigation
+      // Never intercept keys when any modal, confirmation dialog, or mobile drawer is open
+      const openModal = document.querySelector('.modal-overlay:not(.hidden), .confirm-modal-overlay:not(.hidden), .mobile-menu-overlay:not(.hidden)');
+      if (openModal) return;
+
+      // Never hijack native browser Tab focus order
+      if (e.key === 'Tab') return;
+
+      // When user is interacting with any input/textarea/select/contentEditable, let native keys work
       const activeEl = document.activeElement;
-      const isInputActive = activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+      const isInputActive = activeEl && (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) || activeEl.isContentEditable);
 
       if (isInputActive) {
         if (e.key === 'Escape') {
           activeEl.blur();
-          return;
-        }
-
-        // Inside a checkbox or radio input (like "Select All"):
-        if (activeEl.type === 'checkbox' || activeEl.type === 'radio') {
-          if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
-            e.preventDefault();
-            activeEl.blur();
-            const elements = this.getVisibleWorkspaceFocusableElements();
-            const currentIdx = elements.indexOf(activeEl.closest('label.btn') || activeEl);
-            this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx + 1) % elements.length : 0;
-            this.updateWorkspaceFocus(elements);
-            return;
-          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
-            e.preventDefault();
-            activeEl.blur();
-            const elements = this.getVisibleWorkspaceFocusableElements();
-            const currentIdx = elements.indexOf(activeEl.closest('label.btn') || activeEl);
-            this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx - 1 + elements.length) % elements.length : 0;
-            this.updateWorkspaceFocus(elements);
-            return;
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            activeEl.click();
-            return;
-          }
-          return;
-        }
-
-        // Inside a <select> dropdown:
-        // ArrowUp / ArrowDown change options natively.
-        // ArrowRight, ArrowLeft, or Tab move to the next/prev element in the app!
-        if (activeEl.tagName === 'SELECT') {
-          if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
-            e.preventDefault();
-            activeEl.blur();
-            const elements = this.getVisibleWorkspaceFocusableElements();
-            const currentIdx = elements.indexOf(activeEl);
-            this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx + 1) % elements.length : 0;
-            this.updateWorkspaceFocus(elements);
-            return;
-          } else if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
-            e.preventDefault();
-            activeEl.blur();
-            const elements = this.getVisibleWorkspaceFocusableElements();
-            const currentIdx = elements.indexOf(activeEl);
-            this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx - 1 + elements.length) % elements.length : 0;
-            this.updateWorkspaceFocus(elements);
-            return;
-          }
-          // Let ArrowUp and ArrowDown operate natively on the select dropdown
-          return;
-        }
-
-        // Inside a text/search input:
-        if ((e.key === 'ArrowDown' || e.key === 'Tab') && !e.shiftKey) {
-          e.preventDefault();
-          activeEl.blur();
-          const elements = this.getVisibleWorkspaceFocusableElements();
-          const currentIdx = elements.indexOf(activeEl);
-          this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx + 1) % elements.length : 0;
-          this.updateWorkspaceFocus(elements);
-          return;
-        } else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
-          e.preventDefault();
-          activeEl.blur();
-          const elements = this.getVisibleWorkspaceFocusableElements();
-          const currentIdx = elements.indexOf(activeEl);
-          this.workspaceFocusIndex = currentIdx >= 0 ? (currentIdx - 1 + elements.length) % elements.length : 0;
-          this.updateWorkspaceFocus(elements);
-          return;
         }
         return;
       }
 
-      // Do not intercept if a modal or overlay is currently open
-      const openModal = document.querySelector('.modal-overlay:not(.hidden), .confirm-modal-overlay:not(.hidden)');
-      if (openModal) return;
-
       const elements = this.getVisibleWorkspaceFocusableElements();
       if (elements.length === 0) return;
 
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
         this.workspaceFocusIndex = (this.workspaceFocusIndex + 1) % elements.length;
         this.updateWorkspaceFocus(elements);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
         this.workspaceFocusIndex = (this.workspaceFocusIndex - 1 + elements.length) % elements.length;
         this.updateWorkspaceFocus(elements);
@@ -1887,32 +1909,34 @@ const App = {
   },
 
   getCommandPaletteActions() {
-    return [
-      { id: 'nav-catalog', title: 'Jewelry Catalog', desc: 'Browse stock inventory', group: 'Navigation', shortcut: 'Cmd+1', icon: '💎', action: () => this.switchTab('tab-catalog') },
-      { id: 'nav-analyzer', title: 'Jewelry Analyzer', desc: 'Portfolio dashboard & metrics', group: 'Navigation', shortcut: '', icon: '📊', action: () => this.switchTab('tab-jewelry-analyzer') },
-      { id: 'nav-memos', title: 'Jewelry Memos', desc: 'Active consignments & approvals', group: 'Navigation', shortcut: 'Cmd+2', icon: '📝', action: () => this.switchTab('tab-jewelry-memos') },
-      { id: 'nav-sales', title: 'Jewelry Sales', desc: 'Closed sales & profit analysis', group: 'Navigation', shortcut: 'Cmd+3', icon: '💰', action: () => this.switchTab('tab-jewelry-sales') },
-      { id: 'nav-photos', title: 'Jewelry Photos', desc: 'Visual media gallery', group: 'Navigation', shortcut: '', icon: '🖼️', action: () => this.switchTab('tab-jewelry-photos') },
+    const allActions = [
+      { id: 'nav-catalog', title: 'Jewelry Catalog', desc: 'Browse stock inventory', group: 'Navigation', shortcut: 'Cmd+1', icon: '💎', action: () => { if (this.activeApp !== 'jewelry') this.launchApp('jewelry'); else this.switchTab('tab-catalog'); } },
+      { id: 'nav-analyzer', title: 'Jewelry Analyzer', desc: 'Portfolio dashboard & metrics', group: 'Navigation', shortcut: '', icon: '📊', adminOnly: true, action: () => { if (this.activeApp !== 'jewelry') this.launchApp('jewelry'); this.switchTab('tab-jewelry-analyzer'); } },
+      { id: 'nav-memos', title: 'Jewelry Memos', desc: 'Active consignments & approvals', group: 'Navigation', shortcut: 'Cmd+2', icon: '📝', adminOnly: true, action: () => { if (this.activeApp !== 'jewelry') this.launchApp('jewelry'); this.switchTab('tab-jewelry-memos'); } },
+      { id: 'nav-sales', title: 'Jewelry Sales', desc: 'Closed sales & profit analysis', group: 'Navigation', shortcut: 'Cmd+3', icon: '💰', adminOnly: true, action: () => { if (this.activeApp !== 'jewelry') this.launchApp('jewelry'); this.switchTab('tab-jewelry-sales'); } },
+      { id: 'nav-photos', title: 'Jewelry Photos', desc: 'Visual media gallery', group: 'Navigation', shortcut: '', icon: '🖼️', action: () => { if (this.activeApp !== 'jewelry') this.launchApp('jewelry'); this.switchTab('tab-jewelry-photos'); } },
       { id: 'nav-emerald', title: 'Emerald Suite', desc: 'Switch to Emerald Pudias catalog', group: 'Navigation', shortcut: 'Cmd+4', icon: '🟢', action: () => { this.switchAppSuite('emerald'); this.switchTab('tab-emerald-catalog'); } },
       { id: 'nav-stone', title: 'Loose Stones Suite', desc: 'Switch to Loose Stones catalog', group: 'Navigation', shortcut: 'Cmd+5', icon: '✨', action: () => { this.switchAppSuite('stone'); this.switchTab('tab-stone-catalog'); } },
-      { id: 'nav-logs', title: 'Activity Logs', desc: 'System audit trail and changes', group: 'Navigation', shortcut: '', icon: '📜', action: () => this.switchTab('tab-logs') },
+      { id: 'nav-logs', title: 'Activity Logs', desc: 'System audit trail and changes', group: 'Navigation', shortcut: '', icon: '📜', adminOnly: true, action: () => this.switchTab('tab-logs') },
 
-      { id: 'act-add-piece', title: 'Add New Jewelry Piece', desc: 'Create a new inventory piece', group: 'Quick Actions', shortcut: 'Cmd+N', icon: '➕', action: () => {
-        document.getElementById('jewelry-modal-title').textContent = "Add New Jewelry Piece";
+      { id: 'act-add-piece', title: 'Add New Jewelry Piece', desc: 'Create a new inventory piece', group: 'Quick Actions', shortcut: 'Cmd+N', icon: '➕', adminOnly: true, action: () => {
+        const titleEl = document.getElementById('jewelry-modal-title');
+        if (titleEl) titleEl.textContent = "Add New Jewelry Piece";
         UI.resetForm();
         UI.openModal('modal-jewelry-item');
       } },
-      { id: 'act-new-memo', title: 'Issue New Memo', desc: 'Create a memo consignment challan', group: 'Quick Actions', shortcut: '', icon: '📑', action: () => {
+      { id: 'act-new-memo', title: 'Issue New Memo', desc: 'Create a memo consignment challan', group: 'Quick Actions', shortcut: '', icon: '📑', adminOnly: true, action: () => {
         if (window.JewelryMemoController) JewelryMemoController.openCreateMemoModal();
       } },
       { id: 'act-toggle-showroom', title: 'Toggle Showroom Mode', desc: 'Hide costs & margins for clients', group: 'Quick Actions', shortcut: 'Cmd+Shift+S', icon: '👁️', action: () => this.toggleShowroomMode() },
-      { id: 'act-gold-rate', title: 'Update 24KT Gold Rate', desc: 'Set live bullion gold price / gram', group: 'Quick Actions', shortcut: '', icon: '🪙', action: () => UI.openModal('modal-gold-rate') },
-      { id: 'act-usd-rate', title: 'Update USD/INR Rate', desc: 'Set currency exchange multiplier', group: 'Quick Actions', shortcut: '', icon: '💵', action: () => UI.openModal('modal-usd-rate') },
+      { id: 'act-gold-rate', title: 'Update 24KT Gold Rate', desc: 'Set live bullion gold price / gram', group: 'Quick Actions', shortcut: '', icon: '🪙', adminOnly: true, action: () => UI.openModal('modal-gold-rate') },
+      { id: 'act-usd-rate', title: 'Update USD/INR Rate', desc: 'Set currency exchange multiplier', group: 'Quick Actions', shortcut: '', icon: '💵', adminOnly: true, action: () => UI.openModal('modal-usd-rate') },
       { id: 'act-toggle-theme', title: 'Toggle Dark / Light Theme', desc: 'Switch color scheme', group: 'Quick Actions', shortcut: '', icon: '🌓', action: () => this.toggleTheme() },
-      { id: 'act-export-excel', title: 'Export Inventory to Excel', desc: 'Download comprehensive .xlsx spreadsheet', group: 'Quick Actions', shortcut: '', icon: '📥', action: () => {
+      { id: 'act-export-excel', title: 'Export Inventory to Excel', desc: 'Download comprehensive .xlsx spreadsheet', group: 'Quick Actions', shortcut: '', icon: '📥', adminOnly: true, action: () => {
         if (window.Catalog && Catalog.openExportModal) Catalog.openExportModal();
       } }
     ];
+    return this.isShowroomMode() ? allActions.filter(a => !a.adminOnly) : allActions;
   },
 
   renderCommandPaletteResults(query = '') {
@@ -2039,12 +2063,26 @@ const App = {
           document.body.classList.remove('modal-open');
           return;
         }
-        // Dismiss top-most active modal
+        // Dismiss top-most active modal (using LIFO modal stack when available)
         const openModals = Array.from(document.querySelectorAll('.modal-overlay:not(.hidden)'));
         if (openModals.length > 0) {
-          const topModal = openModals[openModals.length - 1];
+          const topStackId = UI.getTopOpenModalId ? UI.getTopOpenModalId() : null;
+          const topModal = (topStackId && document.getElementById(topStackId)) || openModals[openModals.length - 1];
           if (topModal && topModal.id) {
-            UI.closeModal(topModal.id);
+            if (topModal.id === 'modal-generic-confirm' || topModal.id === 'modal-generic-prompt') {
+              const cancelBtn = topModal.querySelector('.btn-secondary');
+              if (cancelBtn) {
+                cancelBtn.click();
+                return;
+              }
+            }
+            const isDangerous = topModal.querySelector('.dangerous-card');
+            if (!isDangerous) {
+              UI.closeModal(topModal.id);
+              if (topModal.id === 'modal-jewelry-item') {
+                UI.resetForm();
+              }
+            }
             return;
           }
         }
@@ -2071,29 +2109,55 @@ const App = {
         return;
       }
 
-      // 4. Cmd+N: New Item / New Memo
+      // 4. Cmd+N: Suite-aware New Item / New Memo (blocked in Showroom Mode)
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
+        if (this.isShowroomMode()) {
+          UI.showToast('Exit Showroom Mode to add or edit items.');
+          return;
+        }
         const activeTabEl = document.querySelector('.tab-content:not(.hidden)');
-        const currentTab = activeTabEl ? activeTabEl.id : 'tab-catalog';
-        if (['tab-jewelry-memos', 'tab-memos', 'tab-jewel-stone-memos'].includes(currentTab)) {
+        const currentTab = activeTabEl ? activeTabEl.id : (this.activeTab || 'tab-catalog');
+        if (currentTab === 'tab-jewelry-memos') {
           if (window.JewelryMemoController) JewelryMemoController.openCreateMemoModal();
+        } else if (currentTab === 'tab-memos') {
+          if (window.MemoController) MemoController.openCreateMemoModal();
+        } else if (currentTab === 'tab-jewel-stone-memos') {
+          if (window.JewelStoneMemoController) JewelStoneMemoController.openCreateMemoModal();
+        } else if (this.activeApp === 'emerald') {
+          if (window.EmeraldController) EmeraldController.openAddModal();
+        } else if (this.activeApp === 'stone') {
+          if (window.StoneController) StoneController.openAddModal();
         } else {
-          document.getElementById('jewelry-modal-title').textContent = "Add New Jewelry Piece";
+          const titleEl = document.getElementById('jewelry-modal-title');
+          if (titleEl) titleEl.textContent = "Add New Jewelry Piece";
           UI.resetForm();
           UI.openModal('modal-jewelry-item');
         }
         return;
       }
 
-      // 5. Cmd+1 to Cmd+5: Quick Tab Switching
+      // 5. Cmd+1 to Cmd+5: Quick Tab Switching (respects Showroom Mode & active suite)
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
         e.preventDefault();
-        if (e.key === '1') this.switchTab('tab-catalog');
-        else if (e.key === '2') this.switchTab('tab-jewelry-memos');
-        else if (e.key === '3') this.switchTab('tab-jewelry-sales');
-        else if (e.key === '4') { this.switchAppSuite('emerald'); this.switchTab('tab-emerald-catalog'); }
-        else if (e.key === '5') { this.switchAppSuite('stone'); this.switchTab('tab-stone-catalog'); }
+        const suite = this.activeApp || 'jewelry';
+        if (e.key === '1') {
+          this.switchTab(this.getSuiteCatalogTab(suite));
+        } else if (e.key === '2') {
+          if (suite === 'emerald') this.switchTab('tab-memos');
+          else if (suite === 'stone') this.switchTab('tab-jewel-stone-memos');
+          else this.switchTab('tab-jewelry-memos');
+        } else if (e.key === '3') {
+          if (suite === 'emerald') this.switchTab('tab-emerald-sales');
+          else if (suite === 'stone') this.switchTab('tab-jewel-stone-memos');
+          else this.switchTab('tab-jewelry-sales');
+        } else if (e.key === '4') {
+          this.switchAppSuite('emerald');
+          this.switchTab('tab-emerald-catalog');
+        } else if (e.key === '5') {
+          this.switchAppSuite('stone');
+          this.switchTab('tab-stone-catalog');
+        }
         return;
       }
     });

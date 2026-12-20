@@ -664,6 +664,21 @@ const StoneController = {
       filterSelect.innerHTML = optionsHtml;
       filterSelect.value = uniqueGroups.has(current) ? current : "";
     }
+
+    // Dynamically populate stone shape filter with all known shapes so custom shapes are filterable
+    const shapeSel = document.getElementById('stone-filter-shape');
+    if (shapeSel && typeof this._getKnownShapes === 'function') {
+      const curShape = shapeSel.value;
+      const shapes = this._getKnownShapes();
+      const curShapeOpts = Array.from(shapeSel.options).map(o => o.value).join(',');
+      const newShapeOpts = ["", ...shapes].join(',');
+      if (curShapeOpts !== newShapeOpts) {
+        let sHtml = '<option value="">All Shapes</option>';
+        shapes.forEach(sh => { sHtml += `<option value="${UI.escapeHtml(sh)}">${UI.escapeHtml(sh)}</option>`; });
+        shapeSel.innerHTML = sHtml;
+        shapeSel.value = shapes.includes(curShape) ? curShape : "";
+      }
+    }
   },
 
   populateGradeFilterOptions() {
@@ -879,6 +894,28 @@ const StoneController = {
       gridContainer.style.minHeight = '';
       gridContainer.classList.add('hidden');
       emptyState.classList.remove('hidden');
+      const allStonesCount = (DBManager.getStones() || []).length;
+      const titleEl = emptyState.querySelector('h2, h3');
+      const descEl = emptyState.querySelector('p');
+      let resetBtn = emptyState.querySelector('.btn-empty-reset-stone-filters');
+      if (allStonesCount > 0) {
+        if (titleEl) titleEl.textContent = 'No Stones Match Your Filters';
+        if (descEl) descEl.textContent = 'Try adjusting your search or clearing active filters.';
+        if (!resetBtn) {
+          resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.className = 'btn btn-secondary btn-empty-reset-stone-filters';
+          resetBtn.style.marginTop = '10px';
+          resetBtn.textContent = 'Reset Filters';
+          resetBtn.addEventListener('click', () => this.clearFilters());
+          emptyState.appendChild(resetBtn);
+        }
+        resetBtn.classList.remove('hidden');
+      } else {
+        if (titleEl) titleEl.textContent = 'Your Stone Stock is Empty';
+        if (descEl) descEl.textContent = 'Add your first loose stone packet to start tracking inventory.';
+        if (resetBtn) resetBtn.classList.add('hidden');
+      }
       return;
     }
 

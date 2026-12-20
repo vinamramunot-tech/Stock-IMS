@@ -93,11 +93,13 @@ const JewelryMemoController = {
       btn.addEventListener('click', () => UI.closeModal('modal-batch-jewelry-sale'));
     });
 
-    // Create Modal Search/Filters
+    // Create Modal Search/Filters (debounced single input listener)
     const searchInp = document.getElementById('jewelry-memo-create-search');
     if (searchInp) {
-      searchInp.addEventListener('input', () => this.filterCreateJewelry());
-      searchInp.addEventListener('keyup', () => this.filterCreateJewelry());
+      const debouncedFilter = (window.UI && typeof UI.debounce === 'function')
+        ? UI.debounce(() => this.filterCreateJewelry(), 180)
+        : () => this.filterCreateJewelry();
+      searchInp.addEventListener('input', debouncedFilter);
     }
     const catSelect = document.getElementById('jewelry-memo-create-category');
     if (catSelect) {
@@ -235,6 +237,39 @@ const JewelryMemoController = {
     UI.showToast(`Loaded ${this.selectedItems.length} piece(s) with quoted prices into memo draft.`);
   },
 
+  _lineKey(obj) {
+    if (!obj) return '';
+    const id = obj.itemId || obj.id;
+    if (id !== undefined && id !== null && String(id).trim() !== '' && String(id) !== 'undefined') {
+      return 'id:' + String(id);
+    }
+    if (obj.sku && String(obj.sku).trim() !== '') {
+      return 'sku:' + String(obj.sku).trim().toLowerCase();
+    }
+    return '';
+  },
+
+  getNextSaleNumber() {
+    if (typeof window !== 'undefined' && window.SaleService && typeof window.SaleService.getNextSaleNumber === 'function') {
+      return window.SaleService.getNextSaleNumber(DBManager.database);
+    }
+    const existing = (DBManager.database && Array.isArray(DBManager.database.jewelrySales))
+      ? DBManager.database.jewelrySales
+      : [];
+    const maxExisting = existing.reduce((max, s) => {
+      const m = (s && s.saleNumber) ? String(s.saleNumber).match(/JS-(\d+)/) : null;
+      return m ? Math.max(max, parseInt(m[1], 10)) : max;
+    }, 0);
+    const settings = (DBManager.database && DBManager.database.settings) ? DBManager.database.settings : {};
+    const persisted = Number(settings.lastJewelrySaleSeq || 0);
+    const next = Math.max(maxExisting, persisted) + 1;
+    if (DBManager.database) {
+      if (!DBManager.database.settings) DBManager.database.settings = {};
+      DBManager.database.settings.lastJewelrySaleSeq = next;
+    }
+    return 'JS-' + String(next).padStart(4, '0');
+  },
+
   openEditMemoModal(memoId) {
     const memo = DBManager.getJewelryMemos().find(m => m.id === memoId);
     if (!memo) return;
@@ -245,22 +280,37 @@ const JewelryMemoController = {
     const openMemoItems = (memo.items || []).filter(mi => mi.status === 'open');
     const lockedItems = (memo.items || []).filter(mi => mi.status !== 'open');
 
-    // Resolve catalog objects for the open items so selectedItems has full item data and attach existing custom price
-    this.selectedItems = openMemoItems
-      .map(mi => {
-        const item = DBManager.getItems().find(i => i.id === mi.itemId || i.sku === mi.sku);
-        if (item) {
-          const itemCopy = JSON.parse(JSON.stringify(item));
-          itemCopy._memoSellingPrice = Number(mi.sellingPrice !== undefined ? mi.sellingPrice : (item.sellingPrice || 0));
-          return itemCopy;
-        }
-        return null;
-      })
-      .filter(Boolean);
+    // Resolve catalog objects for open items; preserve unresolved legacy lines as locked so they are NEVER deleted on save
+    const resolvedSelected = [];
+    const unresolvedOpen = [];
+    const originalKeys = new Set();
 
-    // Store locked items and the original open IDs for diffing on save
-    this.lockedMemoItems = lockedItems;
-    this.originalOpenItemIds = openMemoItems.map(mi => mi.itemId);
+    openMemoItems.forEach(mi => {
+      const lineKey = this._lineKey(mi);
+      const item = DBManager.getItems().find(i =>
+        (mi.itemId && i.id === mi.itemId) ||
+        (mi.sku && i.sku && i.sku.trim().toLowerCase() === mi.sku.trim().toLowerCase())
+      );
+      if (item) {
+        const itemCopy = JSON.parse(JSON.stringify(item));
+        itemCopy._memoSellingPrice = Number(mi.sellingPrice !== undefined ? mi.sellingPrice : (item.sellingPrice || 0));
+        itemCopy._originalLineKey = lineKey;
+        resolvedSelected.push(itemCopy);
+        if (item.id) originalKeys.add('id:' + String(item.id));
+        if (item.sku) originalKeys.add('sku:' + String(item.sku).trim().toLowerCase());
+        if (lineKey) originalKeys.add(lineKey);
+      } else {
+        unresolvedOpen.push({ ...mi, _unresolvedOpen: true });
+      }
+    });
+
+    this.selectedItems = resolvedSelected;
+    this.unresolvedOpenMemoItems = unresolvedOpen;
+
+    // Store locked items (sold/returned + unresolved open lines) and original keys for diffing on save
+    this.lockedMemoItems = [...lockedItems, ...unresolvedOpen];
+    this.originalOpenItemIds = resolvedSelected.map(i => i.id);
+    this.originalOpenKeys = originalKeys;
 
     // Pre-fill header fields
     const personInput = document.getElementById('jewelry-memo-person-name');
@@ -485,20 +535,14 @@ const JewelryMemoController = {
     this.filterCreateJewelry();
     this.renderSelectedItemsTable();
 
-    // Ask user for the quoted client price
-    if (window.UI && typeof UI.prompt === 'function') {
-      const promptTitle = "Quoted Price to Client";
-      const promptMsg = `Enter the quoted price for this client for:\n${item.sku || 'N/A'} — ${item.name || 'Piece'}\n\nStock Valuation: ₹${stockPrice.toLocaleString('en-IN')}`;
-      UI.prompt(promptTitle, promptMsg, String(stockPrice), (enteredVal) => {
-        if (enteredVal !== null && enteredVal !== undefined && enteredVal !== '') {
-          const parsed = parseFloat(enteredVal);
-          if (!isNaN(parsed) && parsed >= 0) {
-            itemCopy._memoSellingPrice = parsed;
-            this.updateSelectedTotals();
-            this.renderSelectedItemsTable();
-          }
-        }
-      });
+    // Focus the inline editable quoted-price field for the newly added piece (no blocking prompt popup)
+    const newIdx = this.selectedItems.length - 1;
+    const priceInput = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+      ? document.querySelector(`.memo-draft-item-price[data-index="${newIdx}"]`)
+      : null;
+    if (priceInput) {
+      priceInput.focus();
+      priceInput.select();
     }
   },
 
@@ -588,28 +632,30 @@ const JewelryMemoController = {
       tbody.appendChild(tr);
     });
 
-    // In edit mode, render locked (sold/returned) items as read-only rows at the bottom
+    // In edit mode, render locked (sold/returned/unresolved) items as read-only rows at the bottom
     if (hasLocked) {
       const dividerTr = document.createElement('tr');
-      dividerTr.innerHTML = `<td colspan="6" style="padding:6px 10px;background:var(--bg-base);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);border-top:2px solid var(--border-light);">Already Sold / Returned — Cannot Change</td>`;
+      dividerTr.innerHTML = `<td colspan="6" style="padding:6px 10px;background:var(--bg-base);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--text-muted);border-top:2px solid var(--border-light);">Locked Lines (Sold / Returned / Unresolved — Preserved)</td>`;
       tbody.appendChild(dividerTr);
 
       this.lockedMemoItems.forEach(mi => {
-        const mainItem = DBManager.getItems().find(i => i.id === mi.itemId || i.sku === mi.sku);
+        const mainItem = DBManager.getItems().find(i => (mi.itemId && i.id === mi.itemId) || (mi.sku && i.sku === mi.sku));
         const imgSrc = mi.image || (mainItem ? mainItem.image : null);
         const imgHtml = imgSrc
           ? `<img src="${imgSrc}" alt="${UI.escapeHtml(mi.name)}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--border-light);opacity:0.5;">`
           : `<div style="width:36px;height:36px;border-radius:4px;border:1px solid var(--border-light);background:var(--bg-base);opacity:0.4;"></div>`;
-        const badge = mi.status === 'sold'
-          ? `<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(212,175,55,0.15);color:var(--text-gold-dark);">SOLD</span>`
-          : `<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(80,200,120,0.12);color:var(--success-color);">RETURNED</span>`;
+        const badge = mi._unresolvedOpen
+          ? `<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(245,158,11,0.16);color:#f59e0b;" title="Catalog item not found locally; line preserved safely">LOCKED</span>`
+          : (mi.status === 'sold'
+            ? `<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(212,175,55,0.15);color:var(--text-gold-dark);">SOLD</span>`
+            : `<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(80,200,120,0.12);color:var(--success-color);">RETURNED</span>`);
         const tr = document.createElement('tr');
         tr.style.opacity = '0.6';
         tr.innerHTML = `
           <td style="padding:6px 10px;text-align:center;">${imgHtml}</td>
-          <td style="padding:8px 12px;font-weight:700;">${UI.escapeHtml(mi.sku)}</td>
-          <td style="padding:8px 12px;">${UI.escapeHtml(mi.name)}</td>
-          <td style="padding:8px 12px;">${UI.escapeHtml(mi.category)}</td>
+          <td style="padding:8px 12px;font-weight:700;">${UI.escapeHtml(mi.sku || '—')}</td>
+          <td style="padding:8px 12px;">${UI.escapeHtml(mi.name || 'Preserved Line')}</td>
+          <td style="padding:8px 12px;">${UI.escapeHtml(mi.category || '—')}</td>
           <td style="padding:8px 12px;text-align:right;font-weight:700;color:var(--text-muted);">₹${(mi.sellingPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
           <td style="padding:8px 12px;text-align:center;">${badge}</td>
         `;
@@ -659,11 +705,23 @@ const JewelryMemoController = {
 
       const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
 
-      // Diff: what changed vs what was originally open
-      const newOpenIds = new Set(this.selectedItems.map(i => i.id));
-      const originalIds = new Set(this.originalOpenItemIds);
+      // Diff on canonical item identity (id OR sku) while preserving unresolved open lines
+      const newOpenIds = new Set(this.selectedItems.map(i => i.id).filter(Boolean));
+      const newOpenSkus = new Set(this.selectedItems.map(i => (i.sku || '').trim().toLowerCase()).filter(Boolean));
+      const originalIds = new Set((this.originalOpenItemIds || []).filter(Boolean));
+      const originalKeys = this.originalOpenKeys instanceof Set ? this.originalOpenKeys : new Set();
+      const unresolvedKeys = new Set((this.unresolvedOpenMemoItems || []).map(mi => this._lineKey(mi)).filter(Boolean));
+
+      const isOriginallyOnMemo = (item) => {
+        if (!item) return false;
+        if (item.id && (originalIds.has(item.id) || originalKeys.has('id:' + String(item.id)))) return true;
+        if (item.sku && originalKeys.has('sku:' + String(item.sku).trim().toLowerCase())) return true;
+        if (item._originalLineKey && originalKeys.has(item._originalLineKey)) return true;
+        return false;
+      };
+
       const removedIds = [...originalIds].filter(id => !newOpenIds.has(id));
-      const addedItems = this.selectedItems.filter(i => !originalIds.has(i.id));
+      const addedItems = this.selectedItems.filter(i => !isOriginallyOnMemo(i));
 
       // Concurrency check for newly added items
       const unavailableAdded = [];
@@ -680,9 +738,10 @@ const JewelryMemoController = {
 
       const nowIso = new Date().toISOString();
 
-      // Process removals: revert catalog item to In Stock, remove from memo.items
+      // Process removals: revert catalog item to In Stock, remove resolved line from memo.items (never touch unresolved lines)
       removedIds.forEach(id => {
         const mainItem = DBManager.database.items.find(i => i.id === id);
+        const removedSkuLower = mainItem && mainItem.sku ? mainItem.sku.trim().toLowerCase() : '';
         if (mainItem) {
           mainItem.status = 'In Stock';
           mainItem.issuedTo = null;
@@ -692,7 +751,14 @@ const JewelryMemoController = {
           mainItem.statusChangedAt = nowIso;
           mainItem.updatedAt = nowIso;
         }
-        memo.items = memo.items.filter(mi => mi.itemId !== id);
+        memo.items = memo.items.filter(mi => {
+          if (mi.status !== 'open') return true;
+          const k = this._lineKey(mi);
+          if (k && unresolvedKeys.has(k)) return true;
+          if (mi.itemId && String(mi.itemId) === String(id)) return false;
+          if (!mi.itemId && removedSkuLower && mi.sku && mi.sku.trim().toLowerCase() === removedSkuLower && !newOpenSkus.has(removedSkuLower)) return false;
+          return true;
+        });
       });
 
       // Process additions: add to memo.items and mark catalog item as Issued
@@ -949,11 +1015,12 @@ const JewelryMemoController = {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
+    const overdueThreshold = (window.Settings && typeof Settings.getMemoOverdueDays === 'function') ? Settings.getMemoOverdueDays() : 7;
     const overdueCount = openMemos.filter(m => {
       const d = new Date((m.date || m.createdAt?.split('T')[0] || '') + 'T00:00:00');
       if (isNaN(d.getTime())) return false;
       const days = Math.floor((today - d) / (1000 * 60 * 60 * 24));
-      return days > 7;
+      return days > overdueThreshold;
     }).length;
 
     const elCount = document.getElementById('metric-jewelry-memo-open-count');
@@ -971,7 +1038,7 @@ const JewelryMemoController = {
     let filtered = memos.filter(m => {
       const d = new Date((m.date || m.createdAt?.split('T')[0] || '') + 'T00:00:00');
       const days = !isNaN(d.getTime()) ? Math.floor((today - d) / (1000 * 60 * 60 * 24)) : 0;
-      const isOverdue = m.status === 'open' && days > 7;
+      const isOverdue = m.status === 'open' && days > overdueThreshold;
 
       let matchStatus = true;
       if (filterVal === 'overdue') {
@@ -1022,7 +1089,19 @@ const JewelryMemoController = {
     if (filtered.length === 0) {
       tbody.style.minHeight = '';
       tbody.closest('table').classList.add('hidden');
-      if (emptyEl) emptyEl.classList.remove('hidden');
+      if (emptyEl) {
+        emptyEl.classList.remove('hidden');
+        const hasFilters = Boolean(filterVal || query);
+        const titleEl = emptyEl.querySelector('h2, h3');
+        const descEl = emptyEl.querySelector('p');
+        if (memos.length > 0 && hasFilters) {
+          if (titleEl) titleEl.textContent = 'No Jewelry Memos Match Your Filters';
+          if (descEl) descEl.textContent = 'Try adjusting your search or resetting the status filter.';
+        } else {
+          if (titleEl) titleEl.textContent = 'No Jewelry Memos Yet';
+          if (descEl) descEl.textContent = 'Issue a finished jewelry memo to start tracking client consignments.';
+        }
+      }
       return;
     }
     if (emptyEl) emptyEl.classList.add('hidden');
@@ -1047,16 +1126,16 @@ const JewelryMemoController = {
 
       let badgeHtml = '';
       if (memo.status === 'open') {
-        if (daysOpen > 7) {
+        if (daysOpen > overdueThreshold) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);" title="${daysOpen} days open (Overdue)">🚨 Overdue (${daysOpen}d)</span>`;
-        } else if (daysOpen >= 4) {
+        } else if (daysOpen >= Math.max(2, overdueThreshold - 3)) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);" title="${daysOpen} days open">⚠️ ${daysOpen}d open</span>`;
         } else {
-          badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(80,200,120,0.15);color:#50c878;border:1px solid rgba(80,200,120,0.3);" title="${daysOpen} days open">Active (${daysOpen}d)</span>`;
+          badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(80,200,120,0.15);color:#50c878;border:1px solid rgba(80,200,120,0.3);" title="${daysOpen} days open">On Memo (${daysOpen}d)</span>`;
         }
       } else {
         const st = statusStyle[memo.status] || statusStyle.closed;
-        badgeHtml = `<span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:${st.bg};color:${st.color};border:1px solid ${st.border};">${memo.status === 'open' ? 'ISSUED' : 'CLOSED'}</span>`;
+        badgeHtml = `<span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:${st.bg};color:${st.color};border:1px solid ${st.border};">${memo.status === 'open' ? 'ON MEMO' : 'CLOSED'}</span>`;
       }
 
       const person = memo.personName || memo.customerName || memo.issuedTo;
@@ -1068,34 +1147,62 @@ const JewelryMemoController = {
       const memoNumberDisplay = memo.memoNumber || '—';
       const totalVal = Number(memo.totalValue) || 0;
       const itemCount = Array.isArray(memo.items) ? memo.items.length : 0;
+      const hasSoldItems = (memo.items || []).some(it => it.status === 'sold');
+      const canDelete = memo.status === 'open' && !hasSoldItems;
 
       const tr = document.createElement('tr');
+      tr.className = 'clickable-memo-row';
       tr.innerHTML = `
-        <td style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memoNumberDisplay)}</td>
-        <td>${dateFmt}</td>
-        <td>${recipientDisplay}</td>
-        <td style="text-align:right;font-weight:700;color:var(--text-gold-dark);">₹${totalVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-        <td style="text-align:center;">${itemCount}</td>
-        <td>${badgeHtml}</td>
-        <td>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;align-items:center;">
-            <button type="button" class="btn btn-secondary btn-small btn-view-memo">View</button>
-            ${memo.status === 'open' ? `
-              <button type="button" class="btn btn-secondary btn-small btn-return-memo" style="font-size:11px;">Return All</button>
-              <button type="button" class="btn btn-primary btn-small btn-sell-memo" style="font-size:11px;background:#22c55e;border-color:#22c55e;color:#fff;">Sell All</button>
-            ` : ''}
-            <button type="button" class="btn btn-secondary btn-small btn-delete-memo" style="font-size:11px;color:var(--danger-red, #ef4444);border-color:rgba(239,68,68,0.3);" title="Delete Memo">Delete</button>
+        <td data-label="Memo #" style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memoNumberDisplay)}</td>
+        <td data-label="Date">${dateFmt}</td>
+        <td data-label="Recipient">${recipientDisplay}</td>
+        <td data-label="Value" style="text-align:right;font-weight:700;color:var(--text-gold-dark);">₹${totalVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+        <td data-label="Pieces" style="text-align:center;">${itemCount}</td>
+        <td data-label="Status">${badgeHtml}</td>
+        <td data-label="Actions">
+          <div style="display:flex;gap:6px;justify-content:center;align-items:center;">
+            ${memo.status === 'open'
+              ? `<button type="button" class="btn btn-primary btn-small btn-sell-memo" style="font-size:11px;background:#22c55e;border-color:#22c55e;color:#fff;">Sell</button>`
+              : `<button type="button" class="btn btn-secondary btn-small btn-view-memo" style="font-size:11px;">View</button>`
+            }
+            <div class="row-overflow-wrap" style="position:relative;">
+              <button type="button" class="btn btn-secondary btn-small btn-memo-row-overflow" aria-label="More actions for ${UI.escapeHtml(memoNumberDisplay)}" style="padding:3px 8px;font-size:14px;line-height:1;">⋯</button>
+              <div class="row-overflow-menu hidden" style="position:absolute;right:0;top:100%;margin-top:4px;min-width:155px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.28);z-index:40;padding:4px;display:flex;flex-direction:column;gap:2px;">
+                <button type="button" class="toolbar-overflow-item btn-view-memo-menu">View Details</button>
+                ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-edit-memo-menu">✏️ Edit Memo</button>` : ''}
+                ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-return-memo">↩️ Return All</button>` : ''}
+                ${canDelete ? `<button type="button" class="toolbar-overflow-item btn-delete-memo" style="color:var(--danger-red, #ef4444);">🗑️ Delete Memo</button>` : ''}
+              </div>
+            </div>
           </div>
         </td>
       `;
 
-      tr.querySelector('.btn-view-memo').addEventListener('click', () => this.openMemoDetail(memo.id));
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button, .row-overflow-wrap')) return;
+        this.openMemoDetail(memo.id);
+      });
+      const overflowBtn = tr.querySelector('.btn-memo-row-overflow');
+      const overflowMenu = tr.querySelector('.row-overflow-menu');
+      if (overflowBtn && overflowMenu) {
+        overflowBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.querySelectorAll('.row-overflow-menu:not(.hidden)').forEach(m => { if (m !== overflowMenu) m.classList.add('hidden'); });
+          overflowMenu.classList.toggle('hidden');
+        });
+      }
+      const viewBtn = tr.querySelector('.btn-view-memo');
+      if (viewBtn) viewBtn.addEventListener('click', () => this.openMemoDetail(memo.id));
+      const viewMenuBtn = tr.querySelector('.btn-view-memo-menu');
+      if (viewMenuBtn) viewMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openMemoDetail(memo.id); });
+      const editMenuBtn = tr.querySelector('.btn-edit-memo-menu');
+      if (editMenuBtn) editMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openEditMemoModal(memo.id); });
       const retBtn = tr.querySelector('.btn-return-memo');
       const sellBtn = tr.querySelector('.btn-sell-memo');
       const delBtn = tr.querySelector('.btn-delete-memo');
-      if (retBtn) retBtn.addEventListener('click', () => this.handleBatchMemoAction(memo.id, 'returned'));
+      if (retBtn) retBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.handleBatchMemoAction(memo.id, 'returned'); });
       if (sellBtn) sellBtn.addEventListener('click', () => this.handleBatchMemoAction(memo.id, 'sold'));
-      if (delBtn) delBtn.addEventListener('click', () => this.handleDeleteMemo(memo.id));
+      if (delBtn) delBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.handleDeleteMemo(memo.id); });
 
       fragment.appendChild(tr);
     });
@@ -1489,23 +1596,14 @@ const JewelryMemoController = {
     this.updateSaleProfitCalculation();
     UI.openModal('modal-complete-jewelry-sale');
 
-    // Prompt user what price the piece was finished / negotiated at
-    const pieceLabel = (mainItem?.sku ? mainItem.sku + ' — ' : '') + (mainItem?.name || memoItem?.name || 'Piece');
-    const memoHint = (memoItem && memoItem.sellingPrice !== undefined) ? `\nQuoted on Memo: ₹${Number(memoItem.sellingPrice).toLocaleString('en-IN')}` : '';
-    const promptMsg = `What price was this piece finished / finalized at with the customer?\n\nPiece: ${pieceLabel}\nStock Valuation: ₹${stockPrice.toLocaleString('en-IN')}${memoHint}`;
-
-    UI.prompt("Finished Sale Price", promptMsg, String(initialPrice), (enteredPrice) => {
-      if (enteredPrice !== null && enteredPrice !== undefined && enteredPrice !== '') {
-        const parsed = parseFloat(enteredPrice);
-        if (!isNaN(parsed) && parsed >= 0) {
-          const finalPriceInp = document.getElementById('jewelry-sale-final-price');
-          if (finalPriceInp) {
-            finalPriceInp.value = parsed;
-            this.updateSaleProfitCalculation();
-          }
-        }
-      }
-    });
+    // Focus the final price input right inside the modal (no duplicate prompt popup)
+    const finalPriceInp = document.getElementById('jewelry-sale-final-price');
+    if (finalPriceInp) {
+      setTimeout(() => {
+        finalPriceInp.focus();
+        finalPriceInp.select();
+      }, 60);
+    }
   },
 
   updateSaleProfitCalculation() {
@@ -1587,16 +1685,16 @@ const JewelryMemoController = {
     if (!DBManager.database.jewelrySales) DBManager.database.jewelrySales = [];
 
     if (saleId) {
-      // ── Updating an existing sale record ──────────────────────────────
+      // ── Updating an existing sale record (match strictly by sale id first to avoid colliding on reused SKUs) ──
       const nowIso = new Date().toISOString();
       const targetItemId = mainItem ? mainItem.id : itemId;
-      let existingSale = DBManager.database.jewelrySales.find(s =>
-        s && (
-          s.id === saleId ||
-          (targetItemId && s.itemId === targetItemId) ||
-          (pieceSku && pieceSku !== 'N/A' && s.sku && s.sku.trim().toLowerCase() === pieceSku.trim().toLowerCase())
-        )
-      );
+      let existingSale = DBManager.database.jewelrySales.find(s => s && s.id === saleId);
+      if (!existingSale && targetItemId) {
+        existingSale = DBManager.database.jewelrySales.find(s => s && s.itemId && String(s.itemId) === String(targetItemId));
+      }
+      if (!existingSale && !targetItemId && pieceSku && pieceSku !== 'N/A') {
+        existingSale = DBManager.database.jewelrySales.find(s => s && s.sku && s.sku.trim().toLowerCase() === pieceSku.trim().toLowerCase());
+      }
       if (existingSale) {
         if (!existingSale.itemId && targetItemId) existingSale.itemId = targetItemId;
         existingSale.soldPrice = finalSoldPrice;
@@ -1623,7 +1721,7 @@ const JewelryMemoController = {
           : (saleId.startsWith('legacy_') ? `jsale_${String(pieceSku || Date.now()).toLowerCase().replace(/[^a-z0-9_-]/g, '')}` : saleId);
         existingSale = {
           id: deterministicId,
-          saleNumber: 'JS-' + String(DBManager.database.jewelrySales.length + 1).padStart(4, '0'),
+          saleNumber: this.getNextSaleNumber(),
           saleDate,
           mfgDate,
           daysElapsed,
@@ -1769,7 +1867,7 @@ const JewelryMemoController = {
 
     const saleRecord = {
       id: canonicalSaleId,
-      saleNumber: 'JS-' + String(DBManager.database.jewelrySales.length + 1).padStart(4, '0'),
+      saleNumber: this.getNextSaleNumber(),
       saleDate,
       mfgDate,
       daysElapsed,
@@ -1972,22 +2070,36 @@ const JewelryMemoController = {
     const tbody = document.getElementById('jewelry-batch-sale-tbody');
     if (tbody) {
       tbody.innerHTML = '';
+      const goldRate = DBManager.getSettings().goldRate24kt ? Number(DBManager.getSettings().goldRate24kt.ratePerGram || 0) : 0;
 
-      openItems.forEach((memoItem, idx) => {
-        const mainItem = DBManager.getItems().find(i => i.id === memoItem.itemId || i.sku === memoItem.sku);
+      (memo.items || []).forEach((memoItem, memoIndex) => {
+        if (!memoItem || memoItem.status !== 'open') return;
+        const mainItem = DBManager.getItems().find(i =>
+          (memoItem.itemId && i.id === memoItem.itemId) ||
+          (memoItem.sku && i.sku && i.sku.trim().toLowerCase() === memoItem.sku.trim().toLowerCase())
+        );
+        const evalItem = (mainItem && typeof Calc !== 'undefined' && Calc.evaluateItem) ? Calc.evaluateItem(mainItem, goldRate) : null;
         const imgSrc = memoItem.image || (mainItem ? mainItem.image : null);
         const imgHtml = imgSrc
           ? `<img src="${imgSrc}" alt="${UI.escapeHtml(memoItem.name)}" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid var(--border-light);">`
           : `<div style="width:32px;height:32px;border-radius:4px;border:1px solid var(--border-light);background:var(--bg-base);display:flex;align-items:center;justify-content:center;color:var(--text-muted);opacity:0.6;"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
 
-        const mfgCost = Number(memoItem.mfgCost || mainItem?.mfgCostPrice || 0);
-        const initialSellingPrice = Number(memoItem.sellingPrice !== undefined ? memoItem.sellingPrice : (mainItem?.sellingPrice || 0));
+        // Unified manufacturing cost source matching single-sale flow
+        const mfgCost = (mainItem && mainItem.mfgCostPrice && Number(mainItem.mfgCostPrice) > 0)
+          ? Number(mainItem.mfgCostPrice)
+          : ((evalItem && evalItem.mfgGrandTotal) ? Number(evalItem.mfgGrandTotal) : Number(memoItem.mfgCost || (evalItem ? evalItem.marketCostPrice : 0) || 0));
+        const initialSellingPrice = Number(memoItem.sellingPrice !== undefined ? memoItem.sellingPrice : (evalItem ? evalItem.sellingPrice : (mainItem?.sellingPrice || 0)));
 
         const tr = document.createElement('tr');
-        tr.dataset.itemId = memoItem.itemId;
+        tr.dataset.memoIndex = String(memoIndex);
+        tr.dataset.itemId = memoItem.itemId ? String(memoItem.itemId) : '';
+        tr.dataset.sku = memoItem.sku || (mainItem ? mainItem.sku : '') || '';
         tr.dataset.mfgCost = mfgCost;
 
         tr.innerHTML = `
+          <td style="padding:6px 8px;text-align:center;">
+            <input type="checkbox" class="batch-sale-item-include" checked aria-label="Include ${UI.escapeHtml(memoItem.sku || memoItem.name || 'piece')} in sale">
+          </td>
           <td style="padding:6px 10px;text-align:center;">${imgHtml}</td>
           <td style="padding:6px 10px;">
             <div style="font-weight:700;color:var(--text-main);">${UI.escapeHtml(memoItem.sku || mainItem?.sku || '—')}</div>
@@ -1999,13 +2111,21 @@ const JewelryMemoController = {
             <div style="font-size:10px;color:var(--text-muted);font-weight:600;">Quoted: ₹${Number(memoItem.sellingPrice || 0).toLocaleString('en-IN')}</div>
             <div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:2px;">
               <span style="font-size:11px;color:var(--text-muted);font-weight:600;">₹</span>
-              <input type="number" step="0.01" min="0" class="batch-sale-item-price" value="${initialSellingPrice}" style="width:115px;height:28px;text-align:right;padding:2px 6px;border:1px solid var(--text-gold-dark);border-radius:4px;background:var(--bg-base);color:var(--text-gold-dark);font-weight:700;font-size:12px;" title="Finished Price negotiated with customer">
+              <input type="number" step="0.01" min="0.01" class="batch-sale-item-price" value="${initialSellingPrice}" style="width:115px;height:28px;text-align:right;padding:2px 6px;border:1px solid var(--text-gold-dark);border-radius:4px;background:var(--bg-base);color:var(--text-gold-dark);font-weight:700;font-size:12px;" title="Finished Price negotiated with customer">
             </div>
           </td>
           <td style="padding:6px 10px;text-align:right;font-weight:700;" class="batch-sale-item-profit">₹0.00</td>
         `;
 
+        const includeCb = tr.querySelector('.batch-sale-item-include');
         const priceInp = tr.querySelector('.batch-sale-item-price');
+        if (includeCb) {
+          includeCb.addEventListener('change', () => {
+            tr.style.opacity = includeCb.checked ? '1' : '0.45';
+            if (priceInp) priceInp.disabled = !includeCb.checked;
+            this.updateBatchSaleTotals();
+          });
+        }
         if (priceInp) {
           priceInp.addEventListener('input', () => this.updateBatchSaleTotals());
         }
@@ -2029,7 +2149,8 @@ const JewelryMemoController = {
 
     const rows = tbody.querySelectorAll('tr');
     rows.forEach(tr => {
-      count++;
+      const includeCb = tr.querySelector('.batch-sale-item-include');
+      const isIncluded = includeCb ? includeCb.checked : true;
       const mfgCost = parseFloat(tr.dataset.mfgCost || 0);
       const priceInp = tr.querySelector('.batch-sale-item-price');
       const price = parseFloat(priceInp?.value || 0);
@@ -2040,13 +2161,20 @@ const JewelryMemoController = {
 
       const profitEl = tr.querySelector('.batch-sale-item-profit');
       if (profitEl) {
-        profitEl.textContent = `₹${profit.toLocaleString(undefined, { minimumFractionDigits: 2 })} (${sign}${marginPct}%)`;
-        profitEl.style.color = color;
+        if (!isIncluded) {
+          profitEl.textContent = 'Skipped';
+          profitEl.style.color = 'var(--text-muted)';
+        } else {
+          profitEl.textContent = `₹${profit.toLocaleString(undefined, { minimumFractionDigits: 2 })} (${sign}${marginPct}%)`;
+          profitEl.style.color = color;
+        }
       }
 
+      if (!isIncluded) return;
+      count++;
       totalMfg += mfgCost;
-      totalPrice += price;
-      totalProfit += profit;
+      totalPrice += isNaN(price) ? 0 : price;
+      totalProfit += isNaN(profit) ? 0 : profit;
     });
 
     const countEl = document.getElementById('jewelry-batch-sale-total-count');
@@ -2087,10 +2215,30 @@ const JewelryMemoController = {
     }
 
     const tbody = document.getElementById('jewelry-batch-sale-tbody');
-    const rows = tbody ? tbody.querySelectorAll('tr') : [];
-    if (rows.length === 0) {
-      UI.showToast('No pieces to sell.', true);
+    const allRows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+    const includedRows = allRows.filter(tr => {
+      const cb = tr.querySelector('.batch-sale-item-include');
+      return cb ? cb.checked : true;
+    });
+    if (includedRows.length === 0) {
+      UI.showToast('Please select at least one piece to sell.', true);
       return;
+    }
+
+    // Strict validation pass BEFORE mutating any record: every included piece must have a valid price > 0
+    for (const tr of includedRows) {
+      const priceInp = tr.querySelector('.batch-sale-item-price');
+      const rawVal = priceInp ? String(priceInp.value ?? '').trim() : '';
+      const parsedPrice = Number(rawVal);
+      if (rawVal === '' || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        const skuLabel = tr.dataset.sku || tr.dataset.itemId || 'piece';
+        UI.showToast(`Please enter a valid final sold price (> ₹0) for ${skuLabel}.`, true);
+        if (priceInp) {
+          priceInp.focus();
+          priceInp.select();
+        }
+        return;
+      }
     }
 
     if (!DBManager.database.jewelrySales) DBManager.database.jewelrySales = [];
@@ -2101,13 +2249,22 @@ const JewelryMemoController = {
     const goldRate = DBManager.getSettings().goldRate24kt ? Number(DBManager.getSettings().goldRate24kt.ratePerGram || 0) : 0;
     const soldMainItems = [];
 
-    rows.forEach(tr => {
-      const itemId = tr.dataset.itemId;
+    includedRows.forEach(tr => {
+      const memoIndex = tr.dataset.memoIndex !== undefined ? parseInt(tr.dataset.memoIndex, 10) : -1;
+      const itemId = tr.dataset.itemId && tr.dataset.itemId !== 'undefined' ? tr.dataset.itemId : '';
+      const rowSku = (tr.dataset.sku || '').trim().toLowerCase();
       const mfgCost = parseFloat(tr.dataset.mfgCost || 0);
       const priceInp = tr.querySelector('.batch-sale-item-price');
       const finalSoldPrice = parseFloat(priceInp?.value || 0);
 
-      const memoItem = (memo.items || []).find(mi => mi.itemId === itemId && mi.status === 'open');
+      let memoItem = (memoIndex >= 0 && memo.items && memo.items[memoIndex] && memo.items[memoIndex].status === 'open')
+        ? memo.items[memoIndex]
+        : (memo.items || []).find(mi =>
+            mi && mi.status === 'open' && (
+              (itemId && mi.itemId && String(mi.itemId) === String(itemId)) ||
+              (rowSku && mi.sku && mi.sku.trim().toLowerCase() === rowSku)
+            )
+          );
       if (!memoItem) return;
 
       memoItem.status = 'sold';
@@ -2115,6 +2272,7 @@ const JewelryMemoController = {
 
       const mainItem = DBManager.database.items.find(i =>
         (itemId && i.id === itemId) ||
+        (memoItem.itemId && i.id === memoItem.itemId) ||
         (memoItem.sku && i.sku && i.sku.trim().toLowerCase() === memoItem.sku.trim().toLowerCase())
       );
       const targetId = (mainItem && mainItem.id) || memoItem.itemId || memoItem.sku || (Date.now() + '_' + Math.random().toString(36).substr(2, 4));
@@ -2139,7 +2297,7 @@ const JewelryMemoController = {
 
       const saleRecord = {
         id: canonicalSaleId,
-        saleNumber: 'JS-' + String(DBManager.database.jewelrySales.length + 1).padStart(4, '0'),
+        saleNumber: this.getNextSaleNumber(),
         saleDate,
         mfgDate,
         daysElapsed,

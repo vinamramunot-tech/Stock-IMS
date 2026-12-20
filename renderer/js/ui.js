@@ -70,10 +70,15 @@ const UI = {
   },
 
   // Toast Notification
+  _toastTimer: null,
   showToast(message, isError = false) {
     const toast = document.getElementById('toast-alert');
     const msgEl = document.getElementById('toast-message');
+    if (!toast || !msgEl) return;
     msgEl.textContent = message;
+
+    toast.setAttribute('role', isError ? 'alert' : 'status');
+    toast.setAttribute('aria-live', isError ? 'assertive' : 'polite');
 
     if (isError) {
       toast.style.backgroundColor = '#d32f2f';
@@ -88,12 +93,16 @@ const UI = {
     toast.classList.remove('hidden');
 
     // Play a gentle notification sound/vibration if supported
-    if (window.navigator.vibrate) {
+    if (window.navigator && window.navigator.vibrate) {
       window.navigator.vibrate(50);
     }
 
-    setTimeout(() => {
+    if (this._toastTimer) {
+      clearTimeout(this._toastTimer);
+    }
+    this._toastTimer = setTimeout(() => {
       toast.classList.add('hidden');
+      this._toastTimer = null;
     }, 3000);
   },
 
@@ -140,58 +149,69 @@ const UI = {
       }
     }
 
-    // 3. Fallback: High-contrast modal in DOM
-    const modal = document.getElementById('modal-generic-confirm');
-    if (!modal) {
-      const confirmed = window.confirm ? window.confirm(message) : true;
-      if (confirmed && callback) callback();
-      return confirmed;
-    }
+    // 3. Fallback: High-contrast modal in DOM (always returns a Promise<boolean>)
+    return new Promise((resolve) => {
+      const modal = document.getElementById('modal-generic-confirm');
+      if (!modal) {
+        const confirmed = window.confirm ? window.confirm(message) : true;
+        if (confirmed && callback) callback();
+        resolve(confirmed);
+        return;
+      }
 
-    const titleEl = document.getElementById('generic-confirm-title') || modal.querySelector('.modal-header h3');
-    if (titleEl) {
-      titleEl.textContent = options.title || 'Confirm Action';
-    }
+      const titleEl = document.getElementById('generic-confirm-title') || modal.querySelector('.modal-header h3');
+      if (titleEl) {
+        titleEl.textContent = options.title || 'Confirm Action';
+      }
 
-    const msgEl = document.getElementById('generic-confirm-msg');
-    if (msgEl) {
-      msgEl.textContent = message;
-    }
+      const msgEl = document.getElementById('generic-confirm-msg');
+      if (msgEl) {
+        msgEl.textContent = message;
+      }
 
-    // Explicitly bind all buttons using onclick to overwrite any existing handlers and ensure they work
-    const btnCancel = modal.querySelector('.btn-secondary');
-    const btnConfirm = modal.querySelector('.btn-danger');
-    const btnClose = modal.querySelector('.btn-close');
+      // Explicitly bind all buttons using onclick to overwrite any existing handlers and ensure they work
+      const btnCancel = modal.querySelector('.btn-secondary');
+      const btnConfirm = modal.querySelector('.btn-danger');
+      const btnClose = modal.querySelector('.btn-close');
 
-    if (btnConfirm) {
-      btnConfirm.textContent = options.confirmText || 'Confirm';
-    }
-    if (btnCancel) {
-      btnCancel.textContent = options.cancelText || 'Cancel';
-    }
+      if (btnConfirm) {
+        btnConfirm.textContent = options.confirmText || 'Confirm';
+      }
+      if (btnCancel) {
+        btnCancel.textContent = options.cancelText || 'Cancel';
+      }
 
-    const closeAndCleanup = () => {
-      this.closeModal('modal-generic-confirm');
-    };
-
-    if (btnCancel) {
-      btnCancel.onclick = closeAndCleanup;
-    }
-
-    if (btnClose) {
-      btnClose.onclick = closeAndCleanup;
-    }
-
-    if (btnConfirm) {
-      btnConfirm.onclick = () => {
-        closeAndCleanup();
-        setTimeout(() => {
-          if (callback) callback();
-        }, 50);
+      let settled = false;
+      const settle = (confirmed) => {
+        if (settled) return;
+        settled = true;
+        this.closeModal('modal-generic-confirm');
+        resolve(confirmed);
       };
-    }
 
-    this.openModal('modal-generic-confirm');
+      const closeAndCleanup = () => {
+        settle(false);
+      };
+
+      if (btnCancel) {
+        btnCancel.onclick = closeAndCleanup;
+      }
+
+      if (btnClose) {
+        btnClose.onclick = closeAndCleanup;
+      }
+
+      if (btnConfirm) {
+        btnConfirm.onclick = () => {
+          settle(true);
+          setTimeout(() => {
+            if (callback) callback();
+          }, 50);
+        };
+      }
+
+      this.openModal('modal-generic-confirm');
+    });
   },
 
   // OS-Native alert dialog with toast / window fallback
@@ -350,7 +370,21 @@ const UI = {
     });
   },
 
-  // Modal Lifecycles
+  // Modal Lifecycles (backed by a true LIFO stack so Escape closes top-most opened modal)
+  _modalStack: [],
+
+  getTopOpenModalId() {
+    while (this._modalStack.length > 0) {
+      const topId = this._modalStack[this._modalStack.length - 1];
+      const el = typeof document !== 'undefined' ? document.getElementById(topId) : null;
+      if (el && !el.classList.contains('hidden')) {
+        return topId;
+      }
+      this._modalStack.pop();
+    }
+    return null;
+  },
+
   openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -358,6 +392,8 @@ const UI = {
       if (document.body && document.body.classList) {
         document.body.classList.add('modal-open');
       }
+      this._modalStack = this._modalStack.filter(id => id !== modalId);
+      this._modalStack.push(modalId);
       if (this.updateScrollToTop) {
         this.updateScrollToTop();
       }
@@ -368,6 +404,7 @@ const UI = {
     const modal = document.getElementById(modalId);
     if (modal) {
       modal.classList.add('hidden');
+      this._modalStack = this._modalStack.filter(id => id !== modalId);
       const anyModalOpen = document.querySelector ? document.querySelector('.modal-overlay:not(.hidden), .mobile-menu-overlay:not(.hidden)') : null;
       if (!anyModalOpen) {
         if (document.body && document.body.classList) {

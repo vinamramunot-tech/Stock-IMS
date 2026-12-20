@@ -105,16 +105,6 @@ const SalesController = {
   renderSalesList() {
     const records = this.getSaleRecords();
 
-    const totalSoldCts = records.reduce((s, r) => s + r.soldCts, 0);
-    const totalValue = records.filter(r => r.saleValue).reduce((s, r) => s + r.saleValue, 0);
-
-    const elCts = document.getElementById('sales-metric-total-sold');
-    const elTxns = document.getElementById('sales-metric-total-txns');
-    const elValue = document.getElementById('sales-metric-total-value');
-    if (elCts) elCts.textContent = totalSoldCts.toFixed(2) + ' cts';
-    if (elTxns) elTxns.textContent = records.length;
-    if (elValue) elValue.textContent = totalValue > 0 ? '\u20b9' + totalValue.toLocaleString('en-IN') : '\u2014';
-
     const query = (document.getElementById('sales-search-input')?.value || '').toLowerCase().trim();
     const dateFrom = document.getElementById('sales-filter-date-from')?.value || '';
     const dateTo = document.getElementById('sales-filter-date-to')?.value || '';
@@ -132,6 +122,17 @@ const SalesController = {
       if (dateTo && closeDate > dateTo) return false;
       return true;
     });
+
+    // Compute metrics from FILTERED rows so top totals always match visible ledger
+    const totalSoldCts = filtered.reduce((s, r) => s + r.soldCts, 0);
+    const totalValue = filtered.filter(r => r.saleValue).reduce((s, r) => s + r.saleValue, 0);
+
+    const elCts = document.getElementById('sales-metric-total-sold');
+    const elTxns = document.getElementById('sales-metric-total-txns');
+    const elValue = document.getElementById('sales-metric-total-value');
+    if (elCts) elCts.textContent = totalSoldCts.toFixed(2) + ' cts';
+    if (elTxns) elTxns.textContent = filtered.length;
+    if (elValue) elValue.textContent = totalValue > 0 ? '\u20b9' + totalValue.toLocaleString('en-IN') : '\u2014';
 
     const tbody = document.getElementById('sales-list-tbody');
     const emptyEl = document.getElementById('sales-empty-state');
@@ -173,23 +174,23 @@ const SalesController = {
 
       const tr = document.createElement('tr');
       tr.innerHTML =
-        '<td style="font-weight:700;font-family:var(--font-serif);">' + UI.escapeHtml(r.memoNumber) + '</td>' +
-        '<td><div style="font-size:12px;">' + issueFmt + '</div><div style="font-size:10px;color:var(--text-muted);">Closed: ' + closeFmt + '</div></td>' +
-        '<td><div style="font-weight:600;">' + UI.escapeHtml(r.brokerName) + '</div>' +
+        '<td data-label="Memo #" style="font-weight:700;font-family:var(--font-serif);">' + UI.escapeHtml(r.memoNumber) + '</td>' +
+        '<td data-label="Dates"><div style="font-size:12px;">' + issueFmt + '</div><div style="font-size:10px;color:var(--text-muted);">Closed: ' + closeFmt + '</div></td>' +
+        '<td data-label="Broker"><div style="font-weight:600;">' + UI.escapeHtml(r.brokerName) + '</div>' +
         (r.clientName ? '<div style="font-size:11px;color:var(--text-muted);">Client: ' + UI.escapeHtml(r.clientName) + '</div>' : '') +
         '</td>' +
-        '<td style="text-align:right;">' +
+        '<td data-label="Carats Sold" style="text-align:right;">' +
         '<div style="font-weight:700;font-size:14px;color:#30D158;">' + r.soldCts.toFixed(2) + ' cts</div>' +
         '<div style="font-size:10px;color:var(--text-muted);">' + r.soldPcs + ' pcs</div>' +
         (r.returnedCts > 0 ? '<div style="font-size:10px;color:var(--text-muted);">\u21a9 ' + r.returnedCts.toFixed(2) + ' returned</div>' : '') +
         '</td>' +
-        '<td style="text-align:right;">' + valueStr + '</td>' +
-        '<td><span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:' + st.bg + ';color:' + st.color + ';">' + st.label + '</span></td>' +
-        '<td style="font-size:11px;color:var(--text-muted);max-width:160px;">' +
+        '<td data-label="Sale Value" style="text-align:right;">' + valueStr + '</td>' +
+        '<td data-label="Outcome"><span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:' + st.bg + ';color:' + st.color + ';">' + st.label + '</span></td>' +
+        '<td data-label="Pudias" style="font-size:11px;color:var(--text-muted);max-width:160px;">' +
         '<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + UI.escapeHtml(pudiaList) + '">' + UI.escapeHtml(pudiaList) + '</div>' +
         (r.notes ? '<div style="margin-top:3px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + UI.escapeHtml(r.notes) + '">&ldquo;' + UI.escapeHtml(r.notes) + '&rdquo;</div>' : '') +
         '</td>' +
-        '<td>' +
+        '<td data-label="Action">' +
         '<button type="button" class="btn btn-secondary btn-small btn-reverse-sale" style="font-size:11px;white-space:nowrap;color:var(--text-gold-dark);border-color:rgba(212,175,55,0.4);">Reverse Sale</button>' +
         '</td>';
 

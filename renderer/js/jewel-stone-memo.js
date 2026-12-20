@@ -679,9 +679,9 @@ const JewelStoneMemoController = {
       return s + (m.totalCarats || 0);
     }, 0);
 
-    const elCount = document.getElementById('metric-jewel-stone-open-count');
-    const elCts = document.getElementById('metric-jewel-stone-carats');
-    // Also update index.html metrics if names changed
+    const elCount = document.getElementById('metric-jewel-stone-memo-open-count') || document.getElementById('metric-jewel-stone-open-count');
+    const elCts = document.getElementById('metric-jewel-stone-memo-carats') || document.getElementById('metric-jewel-stone-carats');
+    // Also update legacy IDs if present
     const legacyElCount = document.getElementById('metric-stone-memo-open-count');
     const legacyElCts = document.getElementById('metric-stone-memo-carats');
 
@@ -694,9 +694,23 @@ const JewelStoneMemoController = {
     const searchInput = document.getElementById('jewel-stone-memo-search-input');
     const filterVal = statusFilter ? statusFilter.value : '';
     const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    const overdueThreshold = (typeof window !== 'undefined' && window.MemoCore)
+      ? window.MemoCore.getOverdueThresholdDays()
+      : ((window.Settings && typeof Settings.getMemoOverdueDays === 'function') ? Settings.getMemoOverdueDays() : 7);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
     let filtered = memos.filter(m => {
-      const matchStatus = !filterVal || m.status === filterVal;
+      const d = new Date((m.date || m.createdAt?.split('T')[0] || '') + 'T00:00:00');
+      const days = !isNaN(d.getTime()) ? Math.floor((today - d) / (1000 * 60 * 60 * 24)) : 0;
+      const isOverdue = m.status === 'open' && days > overdueThreshold;
+
+      let matchStatus = !filterVal || m.status === filterVal;
+      if (filterVal === 'overdue') {
+        matchStatus = isOverdue;
+      } else if (filterVal === 'returned') {
+        matchStatus = m.status === 'returned' || m.outcomeType === 'full-return';
+      }
       const matchSearch = !query ||
         (m.manufacturerName || '').toLowerCase().includes(query) ||
         (m.memoNumber || '').toLowerCase().includes(query) ||
@@ -738,7 +752,19 @@ const JewelStoneMemoController = {
     if (filtered.length === 0) {
       tbody.style.minHeight = '';
       tbody.closest('table').classList.add('hidden');
-      if (emptyEl) emptyEl.classList.remove('hidden');
+      if (emptyEl) {
+        emptyEl.classList.remove('hidden');
+        const hasFilters = Boolean(filterVal || query);
+        const titleEl = emptyEl.querySelector('h2, h3');
+        const descEl = emptyEl.querySelector('p');
+        if (memos.length > 0 && hasFilters) {
+          if (titleEl) titleEl.textContent = 'No Stone Memos Match Your Filters';
+          if (descEl) descEl.textContent = 'Adjust your search or reset filters to view all stone memos.';
+        } else {
+          if (titleEl) titleEl.textContent = 'No Jewelry Stone Memos Yet';
+          if (descEl) descEl.textContent = 'Issue loose stones to a manufacturer to begin tracking.';
+        }
+      }
       return;
     }
     if (emptyEl) emptyEl.classList.add('hidden');
@@ -753,38 +779,71 @@ const JewelStoneMemoController = {
       const dateFmt = new Date(memo.date + 'T00:00:00').toLocaleDateString('en-IN', {
         day: '2-digit', month: 'short', year: 'numeric'
       });
-      const st = statusStyle[memo.status] || statusStyle.closed;
+      const badgeHtml = (typeof window !== 'undefined' && window.MemoCore)
+        ? window.MemoCore.renderAgingBadgeHtml(memo, { thresholdDays: overdueThreshold, activeLabel: 'Open' })
+        : (() => {
+          const st = statusStyle[memo.status] || statusStyle.closed;
+          return `<span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:${st.bg};color:${st.color};">${memo.status}</span>`;
+        })();
+      const hasMounted = (memo.items || []).some(it => (it.mountedCarats || 0) > 0.001);
+      const canDelete = memo.status === 'open' && !hasMounted;
 
       const tr = document.createElement('tr');
+      tr.className = 'clickable-memo-row';
       tr.innerHTML = `
-        <td style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memo.memoNumber)}</td>
-        <td>${dateFmt}</td>
-        <td style="font-weight:600;">${UI.escapeHtml(memo.manufacturerName)}</td>
-        <td style="text-align:right;font-weight:700;">${(memo.totalCarats || 0).toFixed(3)} cts</td>
-        <td style="text-align:center;">${(memo.items || []).length}</td>
-        <td>
-          <span style="display:inline-block;padding:2px 10px;border-radius:20px;
-            font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;
-            background:${st.bg};color:${st.color};">
-            ${memo.status}
-          </span>
-        </td>
-        <td>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary btn-small btn-view-memo">View</button>
-            ${memo.status === 'open' ? `
-              <button type="button" class="btn btn-secondary btn-small btn-return-memo" style="font-size:11px;">Return</button>
-              <button type="button" class="btn btn-primary btn-small btn-mount-memo" style="font-size:11px;">Mounted</button>
-            ` : ''}
+        <td data-label="Memo #" style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memo.memoNumber)}</td>
+        <td data-label="Date">${dateFmt}</td>
+        <td data-label="Manufacturer" style="font-weight:600;">${UI.escapeHtml(memo.manufacturerName)}</td>
+        <td data-label="Carats" style="text-align:right;font-weight:700;">${(memo.totalCarats || 0).toFixed(3)} cts</td>
+        <td data-label="Packets" style="text-align:center;">${(memo.items || []).length}</td>
+        <td data-label="Status">${badgeHtml}</td>
+        <td data-label="Actions">
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${memo.status === 'open'
+          ? `<button type="button" class="btn btn-primary btn-small btn-mount-memo" style="font-size:11px;">Mount</button>`
+          : `<button type="button" class="btn btn-secondary btn-small btn-view-memo" style="font-size:11px;">View</button>`
+        }
+            <div class="row-overflow-wrap" style="position:relative;">
+              <button type="button" class="btn btn-secondary btn-small btn-memo-row-overflow" aria-label="More actions for ${UI.escapeHtml(memo.memoNumber)}" style="padding:3px 8px;font-size:14px;line-height:1;">⋯</button>
+              <div class="row-overflow-menu hidden" style="position:absolute;right:0;top:100%;margin-top:4px;min-width:165px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.28);z-index:40;padding:4px;display:flex;flex-direction:column;gap:2px;">
+                <button type="button" class="toolbar-overflow-item btn-view-memo-menu">View Details</button>
+                ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-edit-stone-memo">✏️ Edit Memo</button>` : ''}
+                ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-return-memo">↩️ Return Stones</button>` : ''}
+                ${hasMounted ? `<button type="button" class="toolbar-overflow-item btn-reverse-mount-memo" style="color:var(--text-gold-dark);">↺ Reverse Mount</button>` : ''}
+                ${canDelete ? `<button type="button" class="toolbar-overflow-item btn-delete-stone-memo" style="color:var(--danger-red,#ef4444);">🗑️ Delete Memo</button>` : ''}
+              </div>
+            </div>
           </div>
         </td>
       `;
 
-      tr.querySelector('.btn-view-memo').addEventListener('click', () => this.openMemoDetail(memo.id));
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button, .row-overflow-wrap')) return;
+        this.openMemoDetail(memo.id);
+      });
+      const overflowBtn = tr.querySelector('.btn-memo-row-overflow');
+      const overflowMenu = tr.querySelector('.row-overflow-menu');
+      if (overflowBtn && overflowMenu) {
+        overflowBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.querySelectorAll('.row-overflow-menu:not(.hidden)').forEach(m => { if (m !== overflowMenu) m.classList.add('hidden'); });
+          overflowMenu.classList.toggle('hidden');
+        });
+      }
+      const viewBtn = tr.querySelector('.btn-view-memo');
+      if (viewBtn) viewBtn.addEventListener('click', () => this.openMemoDetail(memo.id));
+      const viewMenuBtn = tr.querySelector('.btn-view-memo-menu');
+      if (viewMenuBtn) viewMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openMemoDetail(memo.id); });
+      const editBtn = tr.querySelector('.btn-edit-stone-memo');
+      if (editBtn) editBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openEditMemoModal(memo.id); });
       const retBtn = tr.querySelector('.btn-return-memo');
       const mntBtn = tr.querySelector('.btn-mount-memo');
-      if (retBtn) retBtn.addEventListener('click', () => this.openMemoActionInputModal(memo.id, null, 'returned'));
+      const revBtn = tr.querySelector('.btn-reverse-mount-memo');
+      const delBtn = tr.querySelector('.btn-delete-stone-memo');
+      if (retBtn) retBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openMemoActionInputModal(memo.id, null, 'returned'); });
       if (mntBtn) mntBtn.addEventListener('click', () => this.openMemoActionInputModal(memo.id, null, 'mounted'));
+      if (revBtn) revBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.reverseMount(memo.id); });
+      if (delBtn) delBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.deleteMemo(memo.id); });
 
       tbody.appendChild(tr);
     });
@@ -817,7 +876,7 @@ const JewelStoneMemoController = {
     const closedRow = document.getElementById('jewel-stone-memo-detail-closed-row');
     if (memo.closedAt && closedRow) {
       document.getElementById('jewel-stone-memo-detail-closed-at').textContent =
-        new Date(memo.closedAt).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+        new Date(memo.closedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
       closedRow.classList.remove('hidden');
     } else if (closedRow) {
       closedRow.classList.add('hidden');
@@ -838,8 +897,8 @@ const JewelStoneMemoController = {
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td style="padding:8px 10px;">${snap.type}</td>
-        <td style="padding:8px 10px;text-align:center;font-weight:700;color:var(--text-gold-dark);">#${snap.color || 'N/A'}</td>
+        <td style="padding:8px 10px;">${UI.escapeHtml(snap.type || 'Stone')}</td>
+        <td style="padding:8px 10px;text-align:center;font-weight:700;color:var(--text-gold-dark);">#${UI.escapeHtml(String(snap.color || 'N/A'))}</td>
         <td style="padding:8px 10px;">${UI.escapeHtml(snap.group || '—')} / ${UI.escapeHtml(snap.shape || '—')}</td>
         <td style="padding:8px 10px;text-align:right;">${(item.carats || 0).toFixed(3)} cts<br><span style="font-size:10px;color:var(--text-muted);">${item.pieces || '—'} pcs</span></td>
         <td style="padding:8px 10px;text-align:right;color:var(--text-muted);">${rCts > 0 ? `${rCts.toFixed(3)} cts<br><span style="font-size:10px;">${rPcs} pcs</span>` : '—'}</td>
@@ -865,22 +924,27 @@ const JewelStoneMemoController = {
 
     const actionsEl = document.getElementById('jewel-stone-memo-detail-actions');
     if (actionsEl) {
-      if (memo.status === 'open') {
-        actionsEl.innerHTML = `
+      const hasMounted = (memo.items || []).some(it => (it.mountedCarats || 0) > 0.001);
+      const canDelete = memo.status === 'open' && !hasMounted;
+      actionsEl.innerHTML = `
+        ${memo.status === 'open' ? `
+          <button type="button" class="btn btn-secondary" id="btn-jewel-stone-detail-edit">✏️ Edit Memo</button>
           <button type="button" class="btn btn-secondary" id="btn-jewel-stone-detail-return">Return All Remaining</button>
           <button type="button" class="btn btn-primary" id="btn-jewel-stone-detail-mount">Mount All Remaining</button>
-        `;
-        document.getElementById('btn-jewel-stone-detail-return').addEventListener('click', () => {
-          UI.closeModal('modal-jewel-stone-memo-detail');
-          this.handleCloseMemo(memo.id, 'returned');
-        });
-        document.getElementById('btn-jewel-stone-detail-mount').addEventListener('click', () => {
-          UI.closeModal('modal-jewel-stone-memo-detail');
-          this.handleCloseMemo(memo.id, 'mounted');
-        });
-      } else {
-        actionsEl.innerHTML = '';
-      }
+        ` : ''}
+        ${hasMounted ? `<button type="button" class="btn btn-secondary" id="btn-jewel-stone-detail-reverse" style="color:var(--text-gold-dark);">↺ Reverse Mount</button>` : ''}
+        ${canDelete ? `<button type="button" class="btn btn-danger" id="btn-jewel-stone-detail-delete">Delete Memo</button>` : ''}
+      `;
+      const btnEdit = document.getElementById('btn-jewel-stone-detail-edit');
+      if (btnEdit) btnEdit.addEventListener('click', () => { UI.closeModal('modal-jewel-stone-memo-detail'); this.openEditMemoModal(memo.id); });
+      const btnRet = document.getElementById('btn-jewel-stone-detail-return');
+      if (btnRet) btnRet.addEventListener('click', () => { UI.closeModal('modal-jewel-stone-memo-detail'); this.handleCloseMemo(memo.id, 'returned'); });
+      const btnMnt = document.getElementById('btn-jewel-stone-detail-mount');
+      if (btnMnt) btnMnt.addEventListener('click', () => { UI.closeModal('modal-jewel-stone-memo-detail'); this.handleCloseMemo(memo.id, 'mounted'); });
+      const btnRev = document.getElementById('btn-jewel-stone-detail-reverse');
+      if (btnRev) btnRev.addEventListener('click', () => { UI.closeModal('modal-jewel-stone-memo-detail'); this.reverseMount(memo.id); });
+      const btnDel = document.getElementById('btn-jewel-stone-detail-delete');
+      if (btnDel) btnDel.addEventListener('click', () => { UI.closeModal('modal-jewel-stone-memo-detail'); this.deleteMemo(memo.id); });
     }
 
     UI.openModal('modal-jewel-stone-memo-detail');
@@ -902,26 +966,43 @@ const JewelStoneMemoController = {
     titleEl.textContent = actionType === 'mounted' ? 'Mark Stones as Mounted' : 'Return Stones to Stock';
 
     itemSelect.onchange = null;
+    // Always re-enable inputs on open so cancelling a previous Entire Memo action never locks inputs disabled
+    if (caratsInp) caratsInp.disabled = false;
+    if (piecesInp) piecesInp.disabled = false;
 
     if (itemIndex !== null && itemIndex !== undefined) {
       selectorGroup.classList.add('hidden');
       const item = memo.items[itemIndex];
-      subtitleEl.innerHTML = `<strong>Packet:</strong> ${item.stoneSnapshot.type} #${item.stoneSnapshot.color || 'N/A'}<br><strong>Grade:</strong> ${item.stoneSnapshot.lustreGrade || '—'}`;
+      const snap = item.stoneSnapshot || {};
+      subtitleEl.innerHTML = `<strong>Packet:</strong> ${UI.escapeHtml(snap.type || 'Stone')} #${UI.escapeHtml(String(snap.color || 'N/A'))}<br><strong>Grade:</strong> ${UI.escapeHtml(snap.lustreGrade || '—')}`;
       this.setupActionInputRanges(item);
     } else {
       selectorGroup.classList.remove('hidden');
-      subtitleEl.innerHTML = `<strong>Memo:</strong> ${memo.memoNumber} | <strong>Manufacturer:</strong> ${memo.manufacturerName}`;
+      subtitleEl.innerHTML = `<strong>Memo:</strong> ${UI.escapeHtml(memo.memoNumber || '')} | <strong>Manufacturer:</strong> ${UI.escapeHtml(memo.manufacturerName || '')}`;
 
-      itemSelect.innerHTML = '<option value="all">-- Entire Memo (All Remaining Items) --</option>';
+      itemSelect.innerHTML = '';
+      let firstRemainingIdx = null;
       memo.items.forEach((item, idx) => {
         const remCts = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.mountedCarats || 0)).toFixed(3)));
         if (remCts > 0) {
+          if (firstRemainingIdx === null) firstRemainingIdx = idx;
+          const snap = item.stoneSnapshot || {};
           const opt = document.createElement('option');
           opt.value = idx;
-          opt.textContent = `${item.stoneSnapshot.type} #${item.stoneSnapshot.color || 'N/A'} - (${remCts.toFixed(3)} cts left)`;
+          opt.textContent = `${snap.type || 'Stone'} #${snap.color || 'N/A'} - (${remCts.toFixed(3)} cts left)`;
           itemSelect.appendChild(opt);
         }
       });
+      const allOpt = document.createElement('option');
+      allOpt.value = 'all';
+      allOpt.textContent = '-- Entire Memo (All Remaining Items) --';
+      itemSelect.appendChild(allOpt);
+      // Default to first remaining item (instead of Entire Memo) so partial carats/pieces are immediately editable
+      if (firstRemainingIdx !== null) {
+        itemSelect.value = String(firstRemainingIdx);
+      } else {
+        itemSelect.value = 'all';
+      }
 
       const updateSelection = () => {
         const selectedVal = itemSelect.value;
@@ -959,6 +1040,8 @@ const JewelStoneMemoController = {
     const remCarats = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.mountedCarats || 0)).toFixed(3)));
     const remPieces = Math.max(0, (item.pieces || 0) - (item.returnedPieces || 0) - (item.mountedPieces || 0));
 
+    caratsInp.disabled = false;
+    piecesInp.disabled = false;
     caratsInp.value = remCarats;
     caratsInp.max = remCarats;
     document.getElementById('jewel-stone-memo-action-carats-max-label').textContent = `Max: ${remCarats.toFixed(3)} cts`;
@@ -1024,24 +1107,16 @@ const JewelStoneMemoController = {
       return sum + Math.max(0, rem);
     }, 0);
 
-    let isDeleted = false;
+    const nowIso = new Date().toISOString();
     if (totalRemaining <= 0.001) {
       const totalMounted = memo.items.reduce((sum, it) => sum + (it.mountedCarats || 0), 0);
-      if (totalMounted <= 0.001) {
-        if (window.DBManager) {
-          DBManager.deleteItem('jewel_catalog_jewel_stone_memos', memo.id);
-        } else {
-          DBManager.database.jewelStoneMemos = DBManager.database.jewelStoneMemos.filter(m => m.id !== memo.id);
-        }
-        isDeleted = true;
-      } else {
-        memo.status = 'closed';
-        memo.closedAt = new Date().toISOString();
-        memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
-      }
+      memo.status = totalMounted <= 0.001 ? 'returned' : 'closed';
+      memo.outcomeType = totalMounted <= 0.001 ? 'full-return' : 'mounted';
+      memo.closedAt = nowIso;
+      memo.updatedAt = nowIso;
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
     } else {
-      memo.updatedAt = new Date().toISOString();
+      memo.updatedAt = nowIso;
       if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
     }
 
@@ -1055,20 +1130,17 @@ const JewelStoneMemoController = {
 
     try {
       UI.closeModal('modal-jewel-stone-memo-action-input');
-
-      if (isDeleted) {
-        UI.closeModal('modal-jewel-stone-memo-detail');
-        UI.showToast(`Jewel Stone Memo ${memo.memoNumber} has been fully returned and deleted.`);
-        this._pushToCloud(null, true, memo.id);
-      } else {
-        UI.showToast(`Processed partial ${actionType} — ${inputCarats.toFixed(3)} cts`);
-        this._pushToCloud(memo);
-      }
+      UI.showToast(
+        memo.status === 'returned'
+          ? `Jewel Stone Memo ${memo.memoNumber} marked fully returned.`
+          : `Processed partial ${actionType} — ${inputCarats.toFixed(3)} cts`
+      );
+      this._pushToCloud(memo);
 
       App.refreshAllDisplays();
       await DBManager.saveVault();
 
-      if (!isDeleted && itemIndex !== null && itemIndex !== undefined) {
+      if (itemIndex !== null && itemIndex !== undefined) {
         this.openMemoDetail(memo.id);
       }
     } catch (err) {
@@ -1088,8 +1160,8 @@ const JewelStoneMemoController = {
     UI.confirm(
       `Are you sure you want to ${actionLabel}?\n\nMemo: ${memo.memoNumber} | Manufacturer: ${memo.manufacturerName}`,
       async () => {
-        memo.status = 'closed';
-        memo.closedAt = new Date().toISOString();
+        const nowIso = new Date().toISOString();
+        memo.closedAt = nowIso;
 
         (memo.items || []).forEach(item => {
           const rem = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.mountedCarats || 0)).toFixed(3)));
@@ -1112,45 +1184,159 @@ const JewelStoneMemoController = {
         });
 
         const totalMounted = memo.items.reduce((sum, it) => sum + (it.mountedCarats || 0), 0);
-        let isDeleted = false;
-
-        if (totalMounted <= 0.001) {
-          if (window.DBManager) {
-            DBManager.deleteItem('jewel_catalog_jewel_stone_memos', memo.id);
-          } else {
-            DBManager.database.jewelStoneMemos = DBManager.database.jewelStoneMemos.filter(m => m.id !== memo.id);
-          }
-          isDeleted = true;
-        } else {
-          memo.status = 'closed';
-          memo.updatedAt = new Date().toISOString();
-          if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
-        }
+        memo.status = totalMounted <= 0.001 ? 'returned' : 'closed';
+        memo.outcomeType = totalMounted <= 0.001 ? 'full-return' : 'mounted';
+        memo.updatedAt = nowIso;
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
 
         DBManager.addLog(
-          isDeleted || action === 'mounted' ? 'DELETE' : 'EDIT',
+          action === 'mounted' ? 'DELETE' : 'EDIT',
           memo.id,
           `Jewel Stone Memo ${memo.memoNumber}`,
-          isDeleted
-            ? `Jewel Stone Memo ${memo.memoNumber} fully returned & deleted.`
-            : `Jewel Stone Memo ${memo.memoNumber} fully closed (marked ${action}).`,
+          `Jewel Stone Memo ${memo.memoNumber} closed (status: ${memo.status}).`,
           []
         );
 
         try {
-          if (isDeleted) {
-            UI.closeModal('modal-jewel-stone-memo-detail');
-            UI.showToast(`Jewel Stone Memo ${memo.memoNumber} fully returned and deleted.`);
-            this._pushToCloud(null, true, memo.id);
-          } else {
-            UI.showToast(`Jewel Stone Memo ${memo.memoNumber} closed successfully.`);
-            this._pushToCloud(memo);
-          }
+          UI.showToast(`Jewel Stone Memo ${memo.memoNumber} ${memo.status === 'returned' ? 'marked fully returned' : 'closed successfully'}.`);
+          this._pushToCloud(memo);
           App.refreshAllDisplays();
           await DBManager.saveVault();
         } catch (err) {
           UI.showToast(err.message, true);
         }
+      }
+    );
+  },
+
+  // ── Full MemoCore Parity: Edit, Reverse Mount & Delete for Loose Stone Memos ──
+
+  _restoreOrRecreateStone(memoItem, caratsToRestore, piecesToRestore) {
+    if (!memoItem || caratsToRestore <= 0) return null;
+    if (!DBManager.database.stones) DBManager.database.stones = [];
+    const nowIso = new Date().toISOString();
+    let stone = DBManager.database.stones.find(st => st.id === memoItem.stoneId);
+    if (stone) {
+      stone.weight = Number(((stone.weight || 0) + caratsToRestore).toFixed(3));
+      stone.pieces = (stone.pieces || 0) + (piecesToRestore || 0);
+      if (Array.isArray(stone.sizes) && stone.sizes.length > 0) {
+        stone.sizes[0].weight = Number(((stone.sizes[0].weight || 0) + caratsToRestore).toFixed(3));
+        stone.sizes[0].pieces = (stone.sizes[0].pieces || 0) + (piecesToRestore || 0);
+      }
+      stone.updatedAt = nowIso;
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_stones', stone);
+      return stone;
+    }
+    const snap = memoItem.stoneSnapshot || {};
+    stone = {
+      id: memoItem.stoneId || ('stone_' + Date.now()),
+      type: snap.type || 'Diamond',
+      group: snap.group || 'Restored',
+      lustreGrade: snap.lustreGrade || '',
+      color: snap.color || 'N/A',
+      shape: snap.shape || '',
+      weight: Number(caratsToRestore.toFixed(3)),
+      pieces: piecesToRestore || 0,
+      sizes: [{ shape: snap.shape || 'Mixed', mm: 'Mixed', pieces: piecesToRestore || 0, weight: Number(caratsToRestore.toFixed(3)) }],
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_stones', stone);
+    else DBManager.database.stones.push(stone);
+    return stone;
+  },
+
+  reverseMount(memoId) {
+    const memo = DBManager.getJewelStoneMemos().find(m => m.id === memoId);
+    if (!memo) return;
+    const totalMounted = (memo.items || []).reduce((s, it) => s + (it.mountedCarats || 0), 0);
+    if (totalMounted <= 0.001) {
+      UI.showToast('This stone memo has no mounted carats to reverse.', true);
+      return;
+    }
+
+    UI.confirm(
+      `Reverse mounting of ${totalMounted.toFixed(3)} cts on Memo ${memo.memoNumber}? This will restore all mounted stones back into Loose Stone inventory and reopen the memo.`,
+      async () => {
+        (memo.items || []).forEach(it => {
+          const mCts = Number(it.mountedCarats || 0);
+          const mPcs = Number(it.mountedPieces || 0);
+          if (mCts > 0.001) {
+            this._restoreOrRecreateStone(it, mCts, mPcs);
+            it.mountedCarats = 0;
+            it.mountedPieces = 0;
+          }
+        });
+
+        memo.status = 'open';
+        memo.outcomeType = null;
+        memo.closedAt = null;
+        memo.updatedAt = new Date().toISOString();
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
+
+        DBManager.addLog('EDIT', memo.id, `Jewel Stone Memo ${memo.memoNumber}`, `Reversed mount of ${totalMounted.toFixed(3)} cts back to loose stone stock.`, []);
+        try {
+          await DBManager.saveVault();
+          this._pushToCloud(memo);
+          UI.showToast(`↺ Reversed ${totalMounted.toFixed(3)} cts back to Loose Stone stock.`);
+          App.refreshAllDisplays();
+        } catch (err) {
+          UI.showToast(err.message, true);
+        }
+      },
+      { title: 'Reverse Mounted Stones', confirmText: 'Reverse Mount' }
+    );
+  },
+
+  deleteMemo(memoId) {
+    const memo = DBManager.getJewelStoneMemos().find(m => m.id === memoId);
+    if (!memo) return;
+    const hasMounted = (memo.items || []).some(it => (it.mountedCarats || 0) > 0.001);
+    if (memo.status !== 'open' || hasMounted) {
+      UI.showToast('Only open stone memos with no mounted carats can be deleted. Reverse mount first if needed.', true);
+      return;
+    }
+
+    UI.confirm(
+      `Delete open Stone Memo ${memo.memoNumber} (${memo.manufacturerName})? Reserved carats will return to available stock.`,
+      async () => {
+        if (window.DBManager) {
+          await DBManager.deleteItem('jewel_catalog_jewel_stone_memos', memo.id);
+        } else {
+          DBManager.database.jewelStoneMemos = DBManager.database.jewelStoneMemos.filter(m => m.id !== memo.id);
+        }
+        DBManager.addLog('DELETE', memo.id, `Jewel Stone Memo ${memo.memoNumber}`, `Deleted open jewel stone memo ${memo.memoNumber}.`, []);
+        try {
+          await DBManager.saveVault();
+          this._pushToCloud(null, true, memo.id);
+          UI.showToast(`Deleted Stone Memo ${memo.memoNumber}.`);
+          App.refreshAllDisplays();
+        } catch (err) {
+          UI.showToast(err.message, true);
+        }
+      },
+      { title: 'Delete Stone Memo', confirmText: 'Delete' }
+    );
+  },
+
+  openEditMemoModal(memoId) {
+    const memo = DBManager.getJewelStoneMemos().find(m => m.id === memoId);
+    if (!memo || memo.status !== 'open') return;
+    UI.prompt(
+      `Edit Memo ${memo.memoNumber} — Manufacturer`,
+      'Update manufacturer / karigar name:',
+      memo.manufacturerName || '',
+      async (newManufacturer) => {
+        const trimmed = String(newManufacturer || '').trim();
+        if (!trimmed) return;
+        memo.manufacturerName = trimmed;
+        memo.updatedAt = new Date().toISOString();
+        if (window.DBManager) DBManager.saveItem('jewel_catalog_jewel_stone_memos', memo);
+        DBManager.addLog('EDIT', memo.id, `Jewel Stone Memo ${memo.memoNumber}`, `Updated manufacturer to ${trimmed}.`, []);
+        await DBManager.saveVault();
+        this._pushToCloud(memo);
+        UI.showToast(`Updated Stone Memo ${memo.memoNumber}.`);
+        App.refreshAllDisplays();
       }
     );
   }

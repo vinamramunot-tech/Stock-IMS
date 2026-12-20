@@ -4,7 +4,13 @@
  */
 
 const Startup = {
+  _initialized: false,
   init() {
+    if (this._initialized) {
+      this.autoBoot();
+      return;
+    }
+    this._initialized = true;
     // Onboarding setup button click listeners
     document.getElementById('btn-startup-create').addEventListener('click', () => this.handleStartupCreate());
     document.getElementById('btn-startup-open').addEventListener('click', () => this.handleOpenExistingVault());
@@ -161,9 +167,6 @@ const Startup = {
         try {
           const now = Date.now();
           const forceFull = Boolean(this._lastFastSyncAt && (now - this._lastFastSyncAt) < 8000);
-          if (window.UI) {
-            UI.showToast(forceFull ? "Running full catalog verification..." : "Checking cloud for latest updates...");
-          }
           const res = await window.CloudSync.syncAll(
             DBManager.database,
             forceFull ? { forceFull: true } : { reconcileMemos: true }
@@ -224,6 +227,11 @@ const Startup = {
           } catch (_) {
             popoverLastTime.textContent = lastTime;
           }
+        }
+
+        const headerChip = document.getElementById('vault-info-container');
+        if (headerChip) {
+          headerChip.classList.toggle('is-syncing', status === 'syncing');
         }
 
         if (status === 'syncing') {
@@ -364,7 +372,10 @@ const Startup = {
     const ls = document.getElementById('app-launcher-screen');
     if (ls) ls.classList.add('hidden');
     const ss = document.getElementById('startup-screen');
-    if (ss) ss.classList.remove('hidden');
+    if (ss) {
+      ss.style.display = '';
+      ss.classList.remove('hidden');
+    }
 
     try {
       const rememberedPath = await window.electronAPI.getLastDbPath();

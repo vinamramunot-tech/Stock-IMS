@@ -598,22 +598,14 @@ const MemoController = {
   },
 
   handleCreateGroupChange() {
-    const searchInp = document.getElementById('memo-create-search');
-    if (searchInp) searchInp.value = '';
     this.filterCreatePudias();
   },
 
   handleCreateShapeChange() {
-    const searchInp = document.getElementById('memo-create-search');
-    if (searchInp) searchInp.value = '';
     this.filterCreatePudias();
   },
 
   handleCreateSearchInput() {
-    const groupSelect = document.getElementById('memo-create-group');
-    if (groupSelect) groupSelect.value = '';
-    const shapeSelect = document.getElementById('memo-create-shape');
-    if (shapeSelect) shapeSelect.value = '';
     this.filterCreatePudias();
   },
 
@@ -622,15 +614,9 @@ const MemoController = {
     if (!listContainer) return;
     listContainer.innerHTML = '';
 
-    const query = (document.getElementById('memo-create-search').value || '').toLowerCase().trim();
-    const groupVal = document.getElementById('memo-create-group').value;
-    const shapeVal = document.getElementById('memo-create-shape').value;
-
-    // Do not auto-populate list if no query or filters are active
-    if (!query && !groupVal && !shapeVal) {
-      listContainer.innerHTML = '<div style="padding:12px;text-align:center;color:var(--text-muted);font-size:12px;font-style:italic;">Type search term or select filters to view Pudias</div>';
-      return;
-    }
+    const query = (document.getElementById('memo-create-search')?.value || '').toLowerCase().trim();
+    const groupVal = document.getElementById('memo-create-group')?.value || '';
+    const shapeVal = document.getElementById('memo-create-shape')?.value || '';
 
     const emeralds = DBManager.getEmeralds();
     const curMemo = this.editingMemoId ? DBManager.getMemos().find(m => m.id === this.editingMemoId) : null;
@@ -1133,12 +1119,13 @@ const MemoController = {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // Overdue count (> 7 days)
+    const overdueThreshold = (window.Settings && typeof Settings.getMemoOverdueDays === 'function') ? Settings.getMemoOverdueDays() : 7;
+    // Overdue count (> configurable threshold days)
     const overdueCount = openMemos.filter(m => {
       const d = new Date((m.date || m.createdAt?.split('T')[0] || '') + 'T00:00:00');
       if (isNaN(d.getTime())) return false;
       const days = Math.floor((today - d) / (1000 * 60 * 60 * 24));
-      return days > 7;
+      return days > overdueThreshold;
     }).length;
 
     // Update summary metrics
@@ -1158,11 +1145,16 @@ const MemoController = {
     let filtered = memos.filter(m => {
       const d = new Date((m.date || m.createdAt?.split('T')[0] || '') + 'T00:00:00');
       const days = !isNaN(d.getTime()) ? Math.floor((today - d) / (1000 * 60 * 60 * 24)) : 0;
-      const isOverdue = m.status === 'open' && days > 7;
+      const isOverdue = m.status === 'open' && days > overdueThreshold;
 
       let matchStatus = !filterVal || m.status === filterVal;
       if (filterVal === 'overdue') {
         matchStatus = isOverdue;
+      } else if (filterVal === 'returned') {
+        matchStatus = m.status === 'returned' || m.outcomeType === 'full-return';
+      } else if (filterVal === 'sold') {
+        const hasSold = (m.items || []).some(it => (it.soldCarats || 0) > 0.001);
+        matchStatus = m.status === 'sold' || m.outcomeType === 'complete-sale' || m.outcomeType === 'partial-sale' || hasSold;
       }
 
       const matchSearch = !query ||
@@ -1207,7 +1199,19 @@ const MemoController = {
     if (filtered.length === 0) {
       tbody.style.minHeight = '';
       tbody.closest('table').classList.add('hidden');
-      if (emptyEl) emptyEl.classList.remove('hidden');
+      if (emptyEl) {
+        emptyEl.classList.remove('hidden');
+        const hasFilters = Boolean(filterVal || query);
+        const titleEl = emptyEl.querySelector('h2, h3');
+        const descEl = emptyEl.querySelector('p');
+        if (memos.length > 0 && hasFilters) {
+          if (titleEl) titleEl.textContent = 'No Memos Match Your Filters';
+          if (descEl) descEl.textContent = 'Try adjusting your search or resetting the status filter.';
+        } else {
+          if (titleEl) titleEl.textContent = 'No Emerald Memos Yet';
+          if (descEl) descEl.textContent = 'Create your first emerald approval memo to track broker consignments.';
+        }
+      }
       return;
     }
     if (emptyEl) emptyEl.classList.add('hidden');
@@ -1229,9 +1233,9 @@ const MemoController = {
 
       let badgeHtml = '';
       if (memo.status === 'open') {
-        if (daysOpen > 7) {
+        if (daysOpen > overdueThreshold) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);" title="${daysOpen} days open (Overdue)">🚨 Overdue (${daysOpen}d)</span>`;
-        } else if (daysOpen >= 4) {
+        } else if (daysOpen >= Math.max(2, overdueThreshold - 3)) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);" title="${daysOpen} days open">⚠️ ${daysOpen}d open</span>`;
         } else {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(80,200,120,0.15);color:#50c878;border:1px solid rgba(80,200,120,0.3);" title="${daysOpen} days open">Active (${daysOpen}d)</span>`;
@@ -1241,35 +1245,62 @@ const MemoController = {
         badgeHtml = `<span style="display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:${st.bg};color:${st.color};">${memo.status}</span>`;
       }
 
+      const hasSales = (memo.items || []).some(it => (it.soldCarats || 0) > 0);
+      const canDelete = memo.status === 'open' && !hasSales;
+
       const tr = document.createElement('tr');
+      tr.className = 'clickable-memo-row';
       tr.innerHTML = `
-        <td style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memo.memoNumber)}</td>
-        <td>${dateFmt}</td>
-        <td style="font-weight:600;">${UI.escapeHtml(memo.brokerName)}${memo.clientName ? `<br><span style="font-size:11px;font-weight:400;color:var(--text-muted);">Client: ${UI.escapeHtml(memo.clientName)}</span>` : ''}</td>
-        <td style="text-align:right;font-weight:700;">${(memo.totalCarats || 0).toFixed(2)} cts</td>
-        <td style="text-align:center;">${(memo.items || []).length}</td>
-        <td>${badgeHtml}</td>
-        <td>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="btn btn-secondary btn-small btn-view-memo">View</button>
-            ${memo.status === 'open' ? `
-              <button type="button" class="btn btn-primary btn-small btn-outcome-memo" style="font-size:11px; white-space:nowrap;">Outcome</button>
-            ` : ''}
-            ${(memo.items || []).some(it => (it.soldCarats || 0) > 0) ? `
-              <button type="button" class="btn btn-secondary btn-small btn-reverse-memo" style="font-size:11px; white-space:nowrap; color:var(--text-gold-dark);">Reverse</button>
-            ` : ''}
-            <button type="button" class="btn btn-danger btn-small btn-delete-memo" style="font-size:11px;">Delete</button>
+        <td data-label="Memo #" style="font-weight:700;font-family:var(--font-serif);">${UI.escapeHtml(memo.memoNumber)}</td>
+        <td data-label="Date">${dateFmt}</td>
+        <td data-label="Broker" style="font-weight:600;">${UI.escapeHtml(memo.brokerName)}${memo.clientName ? `<br><span style="font-size:11px;font-weight:400;color:var(--text-muted);">Client: ${UI.escapeHtml(memo.clientName)}</span>` : ''}</td>
+        <td data-label="Carats" style="text-align:right;font-weight:700;">${(memo.totalCarats || 0).toFixed(2)} cts</td>
+        <td data-label="Pudias" style="text-align:center;">${(memo.items || []).length}</td>
+        <td data-label="Status">${badgeHtml}</td>
+        <td data-label="Actions">
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${memo.status === 'open'
+              ? `<button type="button" class="btn btn-primary btn-small btn-outcome-memo" style="font-size:11px; white-space:nowrap;">Settle</button>`
+              : `<button type="button" class="btn btn-secondary btn-small btn-view-memo" style="font-size:11px;">View</button>`
+            }
+            <div class="row-overflow-wrap" style="position:relative;">
+              <button type="button" class="btn btn-secondary btn-small btn-memo-row-overflow" aria-label="More actions for ${UI.escapeHtml(memo.memoNumber)}" style="padding:3px 8px;font-size:14px;line-height:1;">⋯</button>
+              <div class="row-overflow-menu hidden" style="position:absolute;right:0;top:100%;margin-top:4px;min-width:150px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.28);z-index:40;padding:4px;display:flex;flex-direction:column;gap:2px;">
+                <button type="button" class="toolbar-overflow-item btn-view-memo-menu">View Details</button>
+                ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-edit-memo-menu">✏️ Edit Memo</button>` : ''}
+                ${hasSales ? `<button type="button" class="toolbar-overflow-item btn-reverse-memo" style="color:var(--text-gold-dark);">↺ Reverse Sale</button>` : ''}
+                ${canDelete ? `<button type="button" class="toolbar-overflow-item btn-delete-memo" style="color:var(--danger-red,#ef4444);">🗑️ Delete Memo</button>` : ''}
+              </div>
+            </div>
           </div>
         </td>
       `;
 
-      tr.querySelector('.btn-view-memo').addEventListener('click', () => this.openMemoDetail(memo.id));
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button, .row-overflow-wrap')) return;
+        this.openMemoDetail(memo.id);
+      });
+      const overflowBtn = tr.querySelector('.btn-memo-row-overflow');
+      const overflowMenu = tr.querySelector('.row-overflow-menu');
+      if (overflowBtn && overflowMenu) {
+        overflowBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.querySelectorAll('.row-overflow-menu:not(.hidden)').forEach(m => { if (m !== overflowMenu) m.classList.add('hidden'); });
+          overflowMenu.classList.toggle('hidden');
+        });
+      }
+      const viewBtn = tr.querySelector('.btn-view-memo');
+      if (viewBtn) viewBtn.addEventListener('click', () => this.openMemoDetail(memo.id));
+      const viewMenuBtn = tr.querySelector('.btn-view-memo-menu');
+      if (viewMenuBtn) viewMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openMemoDetail(memo.id); });
+      const editMenuBtn = tr.querySelector('.btn-edit-memo-menu');
+      if (editMenuBtn) editMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openEditMemoModal(memo.id); });
       const outcomeBtn = tr.querySelector('.btn-outcome-memo');
       if (outcomeBtn) outcomeBtn.addEventListener('click', () => this.openMemoOutcomeModal(memo.id));
       const reverseBtn = tr.querySelector('.btn-reverse-memo');
-      if (reverseBtn) reverseBtn.addEventListener('click', () => this.reverseSale(memo.id));
+      if (reverseBtn) reverseBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.reverseSale(memo.id); });
       const deleteBtn = tr.querySelector('.btn-delete-memo');
-      if (deleteBtn) deleteBtn.addEventListener('click', () => this.deleteMemo(memo.id));
+      if (deleteBtn) deleteBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.deleteMemo(memo.id); });
 
       tbody.appendChild(tr);
     });
@@ -1356,6 +1387,40 @@ const MemoController = {
       tbody.appendChild(tr);
     });
 
+    // Render per-entry Sale History with individual Reverse buttons if sales exist
+    const tableWrap = tbody.closest('table')?.parentElement;
+    if (tableWrap) {
+      let histBox = document.getElementById('memo-detail-sale-history-box');
+      if (Array.isArray(memo.saleHistory) && memo.saleHistory.length > 0) {
+        if (!histBox) {
+          histBox = document.createElement('div');
+          histBox.id = 'memo-detail-sale-history-box';
+          histBox.style.cssText = 'margin-top:14px;padding:10px 12px;border:1px solid var(--border-light);border-radius:6px;background:var(--bg-base);';
+          tableWrap.insertAdjacentElement('afterend', histBox);
+        }
+        histBox.classList.remove('hidden');
+        histBox.innerHTML = `<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);margin-bottom:8px;">Recorded Sales (${memo.saleHistory.length})</div>`;
+        memo.saleHistory.forEach((entry, hIdx) => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed var(--border-light);font-size:12px;';
+          const rateTxt = entry.rate ? ` @ ₹${Number(entry.rate).toLocaleString('en-IN')}/ct` : '';
+          const valTxt = entry.value ? ` = ₹${Number(entry.value).toLocaleString('en-IN')}` : '';
+          row.innerHTML = `
+            <div>
+              <strong>${UI.escapeHtml(entry.date || '—')}</strong> — ${Number(entry.carats || 0).toFixed(2)} cts (${entry.pieces || 0} pcs)${rateTxt}<span style="color:var(--text-gold-dark);font-weight:700;">${valTxt}</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-small btn-reverse-sale-entry" data-hidx="${hIdx}" style="font-size:10px;padding:3px 8px;">↺ Reverse</button>
+          `;
+          row.querySelector('.btn-reverse-sale-entry').addEventListener('click', () => {
+            this.reverseSale(memo.id, hIdx);
+          });
+          histBox.appendChild(row);
+        });
+      } else if (histBox) {
+        histBox.classList.add('hidden');
+      }
+    }
+
     // Action buttons
     const actionsEl = document.getElementById('memo-detail-actions');
     if (actionsEl) {
@@ -1430,54 +1495,29 @@ const MemoController = {
       // Direct item-level action (from details modal)
       selectorGroup.classList.add('hidden');
       const item = memo.items[itemIndex];
-      const gradeHtml = item.emeraldSnapshot.stockType === 'Single Pieces' ? '' : `<br><strong>Grade:</strong> ${item.emeraldSnapshot.lustreGrade || '—'}`;
-      subtitleEl.innerHTML = `<strong>Pudia:</strong> #${item.emeraldSnapshot.color || 'N/A'} (${item.emeraldSnapshot.group || '—'})${gradeHtml}`;
+      const snap = item.emeraldSnapshot || {};
+      const gradeHtml = snap.stockType === 'Single Pieces' ? '' : `<br><strong>Grade:</strong> ${UI.escapeHtml(snap.lustreGrade || '—')}`;
+      subtitleEl.innerHTML = `<strong>Pudia:</strong> #${UI.escapeHtml(String(snap.color || 'N/A'))} (${UI.escapeHtml(snap.group || '—')})${gradeHtml}`;
       this.setupActionInputRanges(item);
-    } else {
-      // Memo-level action (from main list view)
-      selectorGroup.classList.remove('hidden');
-      subtitleEl.innerHTML = `<strong>Memo:</strong> ${memo.memoNumber} | <strong>Broker:</strong> ${memo.brokerName}`;
-      
-      // Populate dropdown
-      itemSelect.innerHTML = '<option value="all">-- Entire Memo (All Remaining Items) --</option>';
-      memo.items.forEach((item, idx) => {
-        const remCts = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.soldCarats || 0)).toFixed(3)));
-        if (remCts > 0) {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          opt.textContent = `#${item.emeraldSnapshot.color || 'N/A'} - ${item.emeraldSnapshot.group || '—'} (${remCts.toFixed(2)} cts left)`;
-          itemSelect.appendChild(opt);
-        }
-      });
-
-      // Update inputs based on dropdown selection
-      const updateSelection = () => {
-        const selectedVal = itemSelect.value;
-        if (selectedVal === 'all') {
-          // Bulk action totals
-          const totalRemCarats = memo.items.reduce((sum, it) => sum + Math.max(0, Number((it.carats - (it.returnedCarats || 0) - (it.soldCarats || 0)).toFixed(3))), 0);
-          const totalRemPieces = memo.items.reduce((sum, it) => sum + Math.max(0, (it.pieces || 0) - (it.returnedPieces || 0) - (it.soldPieces || 0)), 0);
-          
-          caratsInp.value = totalRemCarats.toFixed(3);
-          caratsInp.max = totalRemCarats;
-          caratsInp.disabled = true; // disable edits for bulk full memo action
-          piecesInp.value = totalRemPieces;
-          piecesInp.max = totalRemPieces;
-          piecesInp.disabled = true;
-          document.getElementById('memo-action-carats-max-label').textContent = `Total remaining: ${totalRemCarats.toFixed(2)} cts`;
-          document.getElementById('memo-action-pieces-max-label').textContent = `Total remaining: ${totalRemPieces} pcs`;
+      // Show Rate & Date fields when recording a per-row Sold action
+      const soldMetaWrap = document.getElementById('memo-action-sold-meta');
+      const rateInp = document.getElementById('memo-action-sale-rate');
+      const dateInp = document.getElementById('memo-action-sale-date');
+      if (soldMetaWrap) {
+        if (actionType === 'sold') {
+          soldMetaWrap.classList.remove('hidden');
+          const liveEmerald = (DBManager.getEmeralds() || []).find(e => e.id === item.emeraldId);
+          const defaultRate = Number(memo.saleRate || snap.pricePerCarat || (liveEmerald ? liveEmerald.pricePerCarat : 0) || 0);
+          if (rateInp) rateInp.value = defaultRate > 0 ? defaultRate : '';
+          if (dateInp) dateInp.value = new Date().toISOString().split('T')[0];
         } else {
-          // Specific item selected
-          const idx = parseInt(selectedVal, 10);
-          const item = memo.items[idx];
-          caratsInp.disabled = false;
-          piecesInp.disabled = false;
-          this.setupActionInputRanges(item);
+          soldMetaWrap.classList.add('hidden');
         }
-      };
-
-      itemSelect.onchange = updateSelection;
-      updateSelection();
+      }
+    } else {
+      // Memo-level action: route directly to unified Outcome / Settle modal
+      this.openMemoOutcomeModal(memoId);
+      return;
     }
 
     UI.openModal('modal-memo-action-input');
@@ -1489,13 +1529,21 @@ const MemoController = {
     const remCarats = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.soldCarats || 0)).toFixed(3)));
     const remPieces = Math.max(0, (item.pieces || 0) - (item.returnedPieces || 0) - (item.soldPieces || 0));
 
-    caratsInp.value = remCarats;
-    caratsInp.max = remCarats;
-    document.getElementById('memo-action-carats-max-label').textContent = `Max: ${remCarats.toFixed(2)} cts`;
+    if (caratsInp) {
+      caratsInp.disabled = false;
+      caratsInp.value = remCarats;
+      caratsInp.max = remCarats;
+    }
+    const maxCtsLbl = document.getElementById('memo-action-carats-max-label');
+    if (maxCtsLbl) maxCtsLbl.textContent = `Max: ${remCarats.toFixed(2)} cts`;
 
-    piecesInp.value = remPieces;
-    piecesInp.max = remPieces;
-    document.getElementById('memo-action-pieces-max-label').textContent = `Max: ${remPieces} pcs`;
+    if (piecesInp) {
+      piecesInp.disabled = false;
+      piecesInp.value = remPieces;
+      piecesInp.max = remPieces;
+    }
+    const maxPcsLbl = document.getElementById('memo-action-pieces-max-label');
+    if (maxPcsLbl) maxPcsLbl.textContent = `Max: ${remPieces} pcs`;
   },
 
   async handleSaveMemoAction() {
@@ -1506,40 +1554,38 @@ const MemoController = {
     if (!memo) return;
 
     const itemSelect = document.getElementById('memo-action-item-select');
-    const selectedVal = (itemIndex !== null && itemIndex !== undefined) ? String(itemIndex) : itemSelect.value;
-
-    if (selectedVal === 'all') {
-      // Bulk closure of entire remaining items
-      UI.closeModal('modal-memo-action-input');
-      
-      // Re-enable inputs just in case they were disabled
-      document.getElementById('memo-action-carats').disabled = false;
-      document.getElementById('memo-action-pieces').disabled = false;
-      
-      this.handleCloseMemo(memoId, actionType);
-      return;
-    }
+    const selectedVal = (itemIndex !== null && itemIndex !== undefined) ? String(itemIndex) : (itemSelect ? itemSelect.value : '0');
 
     const idx = parseInt(selectedVal, 10);
     const item = memo.items[idx];
     if (!item) return;
 
     const inputCarats = Number(document.getElementById('memo-action-carats').value || 0);
-    const inputPieces = Number(document.getElementById('memo-action-pieces').value || 0);
+    const rawPiecesVal = document.getElementById('memo-action-pieces').value;
+    const inputPieces = rawPiecesVal === '' || rawPiecesVal === undefined ? 0 : Number(rawPiecesVal);
 
     const remCarats = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.soldCarats || 0)).toFixed(3)));
     const remPieces = Math.max(0, (item.pieces || 0) - (item.returnedPieces || 0) - (item.soldPieces || 0));
 
-    if (inputCarats <= 0) {
-      UI.showToast('Please enter a valid weight in carats.', true);
+    if (!Number.isFinite(inputCarats) || inputCarats <= 0) {
+      UI.showToast('Please enter a valid weight in carats (> 0).', true);
       return;
     }
     if (inputCarats > remCarats + 0.001) {
       UI.showToast(`Cannot process more than remaining carats (${remCarats.toFixed(2)} cts).`, true);
       return;
     }
+    if (!Number.isFinite(inputPieces) || inputPieces < 0 || !Number.isInteger(inputPieces)) {
+      UI.showToast('Pieces to process must be a non-negative whole number.', true);
+      return;
+    }
     if (inputPieces > remPieces) {
       UI.showToast(`Cannot process more than remaining pieces (${remPieces} pcs).`, true);
+      return;
+    }
+    // Enforce consistency when consuming full carats or all pieces
+    if (remPieces > 0 && inputCarats >= remCarats - 0.001 && inputPieces < remPieces) {
+      UI.showToast(`Processing all remaining carats (${remCarats.toFixed(2)} cts) must also account for all ${remPieces} remaining piece(s).`, true);
       return;
     }
 
@@ -1557,15 +1603,25 @@ const MemoController = {
       item.soldPieces = (item.soldPieces || 0) + inputPieces;
 
       if (!Array.isArray(memo.saleHistory)) memo.saleHistory = [];
-      const activeRate = Number(memo.saleRate || 0);
+      const rateEl = document.getElementById('memo-action-sale-rate');
+      const dateEl = document.getElementById('memo-action-sale-date');
+      const enteredRate = rateEl && rateEl.value !== '' ? Number(rateEl.value) : 0;
+      const activeRate = (Number.isFinite(enteredRate) && enteredRate > 0) ? enteredRate : Number(memo.saleRate || 0);
+      const saleDateVal = (dateEl && dateEl.value) ? dateEl.value : new Date().toISOString().split('T')[0];
+
       memo.saleHistory.push({
-        date: new Date().toISOString().split('T')[0],
+        id: 'esh_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        itemIndex: idx,
+        emeraldId: item.emeraldId,
+        date: saleDateVal,
         carats: Number(inputCarats.toFixed(3)),
         pieces: inputPieces,
         rate: activeRate > 0 ? activeRate : null,
         value: activeRate > 0 ? Math.round(activeRate * inputCarats) : null,
         notes: ''
       });
+      if (activeRate > 0 && !memo.saleRate) memo.saleRate = activeRate;
+      memo.saleDate = saleDateVal;
 
       // Permanently deduct sold goods from inventory stock
       const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
@@ -1575,41 +1631,34 @@ const MemoController = {
       }
     }
 
-    // Check if entire memo is fully completed
+    // Check if entire memo is fully completed (NEVER delete returned memos — retain history with status 'returned')
     const totalRemaining = memo.items.reduce((sum, it) => {
       const rem = it.carats - (it.returnedCarats || 0) - (it.soldCarats || 0);
       return sum + Math.max(0, rem);
     }, 0);
 
-    let isDeleted = false;
+    const nowIso = new Date().toISOString();
     if (totalRemaining <= 0.001) {
       const totalSold = memo.items.reduce((sum, it) => sum + (it.soldCarats || 0), 0);
+      const totalReturned = memo.items.reduce((sum, it) => sum + (it.returnedCarats || 0), 0);
       if (totalSold <= 0.001) {
-        // Delete memo completely since everything has been returned!
-        if (window.DBManager) {
-          DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
-        } else {
-          DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
-        }
-        isDeleted = true;
+        memo.status = 'returned';
+        memo.outcomeType = 'full-return';
+      } else if (totalReturned > 0.001) {
+        memo.status = 'closed';
+        memo.outcomeType = 'partial-sale';
       } else {
-        const totalReturned = memo.items.reduce((sum, it) => sum + (it.returnedCarats || 0), 0);
-        if (totalReturned > 0.001) {
-          memo.status = 'closed';
-          memo.outcomeType = 'partial-sale';
-        } else {
-          memo.status = 'sold';
-          memo.outcomeType = 'complete-sale';
-        }
-        memo.closedAt = new Date().toISOString();
-        memo.updatedAt = new Date().toISOString();
-        if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
+        memo.status = 'sold';
+        memo.outcomeType = 'complete-sale';
       }
+      memo.closedAt = nowIso;
+      memo.updatedAt = nowIso;
+      if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
     } else {
       if (actionType === 'sold') {
         memo.outcomeType = 'partial-sale';
       }
-      memo.updatedAt = new Date().toISOString();
+      memo.updatedAt = nowIso;
       if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
     }
 
@@ -1624,130 +1673,21 @@ const MemoController = {
     try {
       await DBManager.saveVault();
       UI.closeModal('modal-memo-action-input');
-      
-      if (isDeleted) {
-        UI.closeModal('modal-memo-detail');
-        UI.showToast(`Memo ${memo.memoNumber} has been fully returned and deleted.`);
-        this._pushToCloud(null, true, memo.id);
-      } else {
-        UI.showToast(`Successfully processed partial ${actionType} — ${inputCarats.toFixed(2)} cts`);
-        this._pushToCloud(memo);
-      }
-      
-      // Update UI displays
+      UI.showToast(
+        memo.status === 'returned'
+          ? `Memo ${memo.memoNumber} marked fully returned and archived.`
+          : `Successfully processed partial ${actionType} — ${inputCarats.toFixed(2)} cts`
+      );
+      this._pushToCloud(memo);
       App.refreshAllDisplays();
 
-      // Re-render detail modal to stay open with new data if not deleted and itemIndex was passed
-      if (!isDeleted && itemIndex !== null && itemIndex !== undefined) {
+      // Re-render detail modal to stay open with updated data
+      if (itemIndex !== null && itemIndex !== undefined) {
         this.openMemoDetail(memo.id);
       }
     } catch (err) {
       UI.showToast(err.message, true);
     }
-  },
-
-  // ── Close Memo (Return / Sell All Remaining) ──────────────────────────────────
-
-  handleCloseMemo(memoId, action) {
-    const memos = DBManager.getMemos();
-    const memo  = memos.find(m => m.id === memoId);
-    if (!memo || memo.status !== 'open') return;
-
-    const actionLabel = action === 'sold'
-      ? 'mark ALL remaining goods as Sold — this will permanently deduct them from stock'
-      : 'mark ALL remaining goods as Returned — they will return into company stock';
-
-    UI.confirm(
-      `Are you sure you want to ${actionLabel}?\n\nMemo: ${memo.memoNumber} | Broker: ${memo.brokerName}`,
-      async () => {
-        memo.status   = action;
-        memo.closedAt = new Date().toISOString();
-        let closedSoldCts = 0;
-        let closedSoldPcs = 0;
-
-        (memo.items || []).forEach(item => {
-          const rem = Math.max(0, Number((item.carats - (item.returnedCarats || 0) - (item.soldCarats || 0)).toFixed(3)));
-          const remPcs = Math.max(0, (item.pieces || 0) - (item.returnedPieces || 0) - (item.soldPieces || 0));
-          if (rem <= 0) return;
-
-          if (action === 'sold') {
-            item.soldCarats = Number(((item.soldCarats || 0) + rem).toFixed(3));
-            item.soldPieces = (item.soldPieces || 0) + remPcs;
-            closedSoldCts += rem;
-            closedSoldPcs += remPcs;
-
-            // Deduct sold goods from emerald inventory stock
-            const emerald = DBManager.database.emeralds.find(e => e.id === item.emeraldId);
-            if (emerald) {
-              this.deductStockFromEmerald(emerald, rem, remPcs);
-              if (window.DBManager) DBManager.saveItem('jewel_catalog_emeralds', emerald);
-            }
-          } else {
-            item.returnedCarats = Number(((item.returnedCarats || 0) + rem).toFixed(3));
-            item.returnedPieces = (item.returnedPieces || 0) + remPcs;
-          }
-        });
-
-        if (action === 'sold' && closedSoldCts > 0) {
-          if (!Array.isArray(memo.saleHistory)) memo.saleHistory = [];
-          const activeRate = Number(memo.saleRate || 0);
-          memo.saleHistory.push({
-            date: new Date().toISOString().split('T')[0],
-            carats: Number(closedSoldCts.toFixed(3)),
-            pieces: closedSoldPcs,
-            rate: activeRate > 0 ? activeRate : null,
-            value: activeRate > 0 ? Math.round(activeRate * closedSoldCts) : null,
-            notes: ''
-          });
-        }
-
-        // After processing remaining items, check if it was fully returned without any sales
-        const totalSold = memo.items.reduce((sum, it) => sum + (it.soldCarats || 0), 0);
-        const totalReturned = memo.items.reduce((sum, it) => sum + (it.returnedCarats || 0), 0);
-        let isDeleted = false;
-
-        if (totalSold <= 0.001) {
-          // Delete memo completely
-          if (window.DBManager) {
-            DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
-          } else {
-            DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
-          }
-          isDeleted = true;
-        } else {
-          memo.status   = totalReturned > 0.001 ? 'closed' : 'sold';
-          memo.outcomeType = totalReturned > 0.001 ? 'partial-sale' : 'complete-sale';
-          memo.closedAt = new Date().toISOString();
-          memo.updatedAt = new Date().toISOString();
-          if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
-        }
-
-        DBManager.addLog(
-          isDeleted || action === 'sold' ? 'DELETE' : 'EDIT',
-          memo.id,
-          `Memo ${memo.memoNumber}`,
-          isDeleted 
-            ? `Memo ${memo.memoNumber} (${memo.brokerName}) fully returned and deleted.`
-            : `Memo ${memo.memoNumber} (${memo.brokerName}) fully closed as ${action}.`,
-          []
-        );
-
-        try {
-          await DBManager.saveVault();
-          if (isDeleted) {
-            UI.closeModal('modal-memo-detail');
-            UI.showToast(`Memo ${memo.memoNumber} fully returned and deleted.`);
-            this._pushToCloud(null, true, memo.id);
-          } else {
-            UI.showToast(`Memo ${memo.memoNumber} fully closed as ${action}.`);
-            this._pushToCloud(memo);
-          }
-          App.refreshAllDisplays();
-        } catch (err) {
-          UI.showToast(err.message, true);
-        }
-      }
-    );
   },
 
   // ── Outcome Modal ─────────────────────────────────────────────────────────
@@ -2197,55 +2137,94 @@ const MemoController = {
     });
 
     const totalSoldAll = memo.items.reduce((s, it) => s + (it.soldCarats || 0), 0);
-    let isDeleted = false;
+    const nowIso = new Date().toISOString();
 
-    if (totalSoldAll <= 0.001) {
-      // No prior sales — delete memo entirely
-      if (window.DBManager) {
-        DBManager.deleteItem('jewel_catalog_emerald_memos', memo.id);
-      } else {
-        DBManager.database.memos = DBManager.database.memos.filter(m => m.id !== memo.id);
-      }
-      isDeleted = true;
-    } else {
-      memo.status      = 'closed';
-      memo.closedAt    = new Date().toISOString();
-      memo.updatedAt   = new Date().toISOString();
-      memo.outcomeType = 'partial-sale';
-      if (notes) memo.outcomeNotes = notes;
-      if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
-    }
+    // Always retain returned memos for audit history & so the 'Returned' filter works
+    memo.status      = totalSoldAll <= 0.001 ? 'returned' : 'closed';
+    memo.outcomeType = totalSoldAll <= 0.001 ? 'full-return' : 'partial-sale';
+    memo.closedAt    = nowIso;
+    memo.updatedAt   = nowIso;
+    if (notes) memo.outcomeNotes = notes;
+    if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
 
     DBManager.addLog(
       'EDIT',
       memo.id,
       `Memo ${memo.memoNumber}`,
-      isDeleted
-        ? `Full Return: Memo ${memo.memoNumber} (${memo.brokerName}) fully returned and deleted.`
-        : `Full Return: Memo ${memo.memoNumber} (${memo.brokerName}) — all remaining goods returned, memo closed.`,
+      `Full Return: Memo ${memo.memoNumber} (${memo.brokerName}) — all remaining goods returned, memo marked ${memo.status}.`,
       []
     );
 
     try {
       await DBManager.saveVault();
-      if (isDeleted) {
-        this._pushToCloud(null, true, memo.id);
-      } else {
-        this._pushToCloud(memo);
-      }
+      this._pushToCloud(memo);
       UI.closeModal('modal-memo-outcome');
-      UI.showToast(isDeleted
-        ? `↩️ Memo ${memo.memoNumber} fully returned and deleted.`
-        : `↩️ Memo ${memo.memoNumber} — Full return recorded.`);
+      UI.showToast(`↩️ Memo ${memo.memoNumber} — Full return recorded.`);
       App.refreshAllDisplays();
     } catch (err) {
       UI.showToast(err.message, true);
     }
   },
 
-  reverseSale(memoId) {
+  reverseSale(memoId, historyIndex = null) {
     const memo = DBManager.getMemos().find(m => m.id === memoId);
     if (!memo) return;
+
+    // Per-entry reversal when historyIndex is specified
+    if (historyIndex !== null && historyIndex !== undefined && Array.isArray(memo.saleHistory) && memo.saleHistory[historyIndex]) {
+      const entry = memo.saleHistory[historyIndex];
+      const entryCts = Number(entry.carats || 0);
+      const entryPcs = Number(entry.pieces || 0);
+      if (entryCts <= 0.001) return;
+
+      UI.confirm(
+        `Reverse this single sale entry of ${entryCts.toFixed(2)} cts from Memo ${memo.memoNumber}? This will restore ${entryCts.toFixed(2)} cts to stock without affecting other sales on this memo.`,
+        async () => {
+          const targetItem = (entry.itemIndex !== undefined && memo.items[entry.itemIndex])
+            ? memo.items[entry.itemIndex]
+            : (memo.items || []).find(it => (entry.emeraldId && it.emeraldId === entry.emeraldId) || (it.soldCarats || 0) >= entryCts - 0.001);
+
+          if (targetItem) {
+            const restoreCts = Math.min(entryCts, Number(targetItem.soldCarats || 0));
+            const restorePcs = Math.min(entryPcs, Number(targetItem.soldPieces || 0));
+            this._restoreOrRecreateEmerald(targetItem, restoreCts, restorePcs);
+            targetItem.soldCarats = Number(Math.max(0, (targetItem.soldCarats || 0) - restoreCts).toFixed(3));
+            targetItem.soldPieces = Math.max(0, (targetItem.soldPieces || 0) - restorePcs);
+            targetItem.returnedCarats = Number(((targetItem.returnedCarats || 0) + restoreCts).toFixed(3));
+            targetItem.returnedPieces = (targetItem.returnedPieces || 0) + restorePcs;
+          }
+
+          memo.saleHistory.splice(historyIndex, 1);
+          const remainingSold = (memo.items || []).reduce((s, it) => s + (it.soldCarats || 0), 0);
+          const totalRemaining = (memo.items || []).reduce((s, it) => s + Math.max(0, (it.carats || 0) - (it.returnedCarats || 0) - (it.soldCarats || 0)), 0);
+          if (totalRemaining > 0.001) {
+            memo.status = 'open';
+          } else if (remainingSold <= 0.001) {
+            memo.status = 'returned';
+            memo.outcomeType = 'full-return';
+            memo.saleRate = null;
+            memo.saleDate = null;
+          } else {
+            memo.status = 'closed';
+            memo.outcomeType = 'partial-sale';
+          }
+          memo.updatedAt = new Date().toISOString();
+          if (window.DBManager) DBManager.saveItem('jewel_catalog_emerald_memos', memo);
+
+          DBManager.addLog('EDIT', memo.id, `Memo ${memo.memoNumber}`, `Reversed single sale entry (${entryCts.toFixed(2)} cts) on Memo ${memo.memoNumber}.`, []);
+          try {
+            await DBManager.saveVault();
+            this._pushToCloud(memo);
+            UI.showToast(`↺ Reversed ${entryCts.toFixed(2)} cts back to stock.`);
+            App.refreshAllDisplays();
+            this.openMemoDetail(memo.id);
+          } catch (err) {
+            UI.showToast(err.message, true);
+          }
+        }
+      );
+      return;
+    }
 
     const totalSoldCts = (memo.items || []).reduce((s, it) => s + (it.soldCarats || 0), 0);
     if (totalSoldCts <= 0.001) {
@@ -2254,7 +2233,7 @@ const MemoController = {
     }
 
     UI.confirm(
-      `Reverse sale of ${totalSoldCts.toFixed(2)} cts for Memo ${memo.memoNumber}? This will return the sold goods back into company inventory stock and update Sales Data.`,
+      `Reverse ALL sales (${totalSoldCts.toFixed(2)} cts) for Memo ${memo.memoNumber}? This will return the sold goods back into company inventory stock and update Sales Data.`,
       async () => {
         let totalRestoredCts = 0;
 
@@ -2283,7 +2262,7 @@ const MemoController = {
         }, 0);
 
         if (totalRemaining <= 0.001) {
-          memo.status = 'closed';
+          memo.status = 'returned';
           memo.outcomeType = 'full-return';
         } else {
           memo.status = 'open';

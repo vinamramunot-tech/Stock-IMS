@@ -53,7 +53,10 @@ const JewelrySalesController = {
    */
   enrichSaleRecord(sale) {
     const items = DBManager.getItems();
-    const mainItem = items.find(i => i.id === sale.itemId || i.sku === sale.sku);
+    const mainItem = (sale.itemId && items.find(i => i.id === sale.itemId)) ||
+      (!sale.itemId && sale.sku && items.find(i => i.sku && i.sku.trim().toLowerCase() === String(sale.sku).trim().toLowerCase())) ||
+      items.find(i => sale.sku && i.sku && i.sku.trim().toLowerCase() === String(sale.sku).trim().toLowerCase()) ||
+      null;
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
     const evalItem = mainItem ? Calc.evaluateItem(mainItem, goldRate) : null;
 
@@ -77,10 +80,12 @@ const JewelrySalesController = {
         : (evalItem ? (evalItem.mfgGrandTotal || evalItem.marketCostPrice) : 0);
     }
 
-    // Replacement cost: current replacement cost at live/sale gold rate
+    // Replacement cost: preserve stored value if recorded at sale time so replacementProfit remains consistent
     let replacementCost = Number(sale.replacementCost || 0);
-    if ((!replacementCost || replacementCost === mfgCost) && evalItem && evalItem.marketCostPrice) {
+    let replacementCostRecomputed = false;
+    if (!replacementCost && evalItem && evalItem.marketCostPrice) {
       replacementCost = evalItem.marketCostPrice;
+      replacementCostRecomputed = true;
     }
     if (!replacementCost) replacementCost = mfgCost;
 
@@ -90,12 +95,12 @@ const JewelrySalesController = {
       : (soldPrice - mfgCost);
     const mfgMarginPct = mfgCost > 0 ? ((mfgProfit / mfgCost) * 100) : 0;
 
-    const replacementProfit = (sale.replacementProfit !== undefined && sale.replacementProfit !== null)
+    const replacementProfit = (!replacementCostRecomputed && sale.replacementProfit !== undefined && sale.replacementProfit !== null)
       ? Number(sale.replacementProfit)
       : (soldPrice - replacementCost);
     const replacementMarginPct = replacementCost > 0 ? ((replacementProfit / replacementCost) * 100) : 0;
 
-    const goldCommodityGain = (sale.goldCommodityGain !== undefined && sale.goldCommodityGain !== null)
+    const goldCommodityGain = (!replacementCostRecomputed && sale.goldCommodityGain !== undefined && sale.goldCommodityGain !== null)
       ? Number(sale.goldCommodityGain)
       : (replacementCost - mfgCost);
 
@@ -130,7 +135,7 @@ const JewelrySalesController = {
       DBManager.healJewelrySales(DBManager.database);
     }
     const rawSales = (DBManager.getJewelrySales ? DBManager.getJewelrySales() : (DBManager.database?.jewelrySales || []))
-      .filter(s => s && s.id !== 'item_1' && !(s.sku === 'MG-01' && !s.name));
+      .filter(Boolean);
     const records = rawSales.map(s => this.enrichSaleRecord(s));
 
     // Fallback: Check for any catalog items marked 'Sold' not yet recorded in array
@@ -138,7 +143,7 @@ const JewelrySalesController = {
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
 
     items.forEach(item => {
-      if (item && item.status === 'Sold' && item.id !== 'item_1' && item.name && !records.some(r => r.itemId === item.id || r.sku === item.sku)) {
+      if (item && item.status === 'Sold' && item.name && !records.some(r => (item.id && r.itemId === item.id) || (!r.itemId && item.sku && r.sku === item.sku))) {
         const evalItem = Calc.evaluateItem(item, goldRate);
         const mfgCost = (item.mfgCostPrice && Number(item.mfgCostPrice) > 0)
           ? Number(item.mfgCostPrice)
@@ -290,10 +295,7 @@ const JewelrySalesController = {
     const totalMonthlyRoi = records.reduce((sum, r) => sum + (Number(r.monthlyProfitPct) || 0), 0);
     const avgMonthlyRoi = totalPieces > 0 ? (totalMonthlyRoi / totalPieces).toFixed(2) : '0.00';
 
-    // Populate Sales Page Top Metrics Bar
-    this.updateSalesPageMetrics(totalRevenue, totalMfgProfit, totalReplacementProfit, totalGoldGain);
-
-    // Populate Analyzer Page Top Metrics & Intelligence
+    // Populate Analyzer Page Top Metrics & Intelligence (unfiltered portfolio totals)
     this.updateMetricsElements('analyzer-sales', totalRevenue, totalMfgProfit, totalReplacementProfit, totalGoldGain, totalPieces, avgDays, avgMonths, avgMonthlyRoi);
     this.renderPriceRangeIntelligence(records, 'analyzer');
     this.renderCustomerIntelligence(records);
@@ -322,6 +324,18 @@ const JewelrySalesController = {
 
       return true;
     });
+
+    // Populate Sales Page Top Metrics Bar from FILTERED rows so ledger totals match visible table
+    const filtRevenue = filtered.reduce((sum, r) => sum + (Number(r.soldPrice) || 0), 0);
+    const filtMfgProfit = filtered.reduce((sum, r) => sum + (Number(r.mfgProfit !== undefined ? r.mfgProfit : r.profit) || 0), 0);
+    const filtRepProfit = filtered.reduce((sum, r) => {
+      const rep = (r.replacementProfit !== undefined && r.replacementProfit !== null)
+        ? Number(r.replacementProfit)
+        : (Number(r.soldPrice || 0) - Number(r.replacementCost || r.mfgCost || 0));
+      return sum + rep;
+    }, 0);
+    const filtGoldGain = filtMfgProfit - filtRepProfit;
+    this.updateSalesPageMetrics(filtRevenue, filtMfgProfit, filtRepProfit, filtGoldGain);
 
     const tbody = document.getElementById('jewelry-sales-list-tbody');
     const emptyEl = document.getElementById('jewelry-sales-empty-state');
@@ -356,7 +370,10 @@ const JewelrySalesController = {
         ? new Date(sale.mfgDate + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
         : '—';
 
-      const mainItem = DBManager.getItems().find(i => i.id === sale.itemId || i.sku === sale.sku);
+      const allItems = DBManager.getItems();
+      const mainItem = (sale.itemId && allItems.find(i => i.id === sale.itemId)) ||
+        (sale.sku && allItems.find(i => i.sku && i.sku.trim().toLowerCase() === String(sale.sku).trim().toLowerCase())) ||
+        null;
       const imgSrc = mainItem ? mainItem.image : null;
 
       const imgHtml = imgSrc
@@ -380,53 +397,70 @@ const JewelrySalesController = {
       const tr = document.createElement('tr');
       tr.setAttribute('data-sale-id', sale.id);
       tr.innerHTML = `
-        <td style="font-size:11.5px;color:var(--text-main);font-weight:600;">${dateFmt}</td>
-        <td style="font-weight:700;color:var(--text-main);font-size:12px;">${UI.escapeHtml(sale.sku)}</td>
-        <td>
-          <div style="display:flex;align-items:center;gap:6px;">
+        <td data-label="Date" style="font-size:11.5px;color:var(--text-main);font-weight:600;white-space:nowrap;">${dateFmt}</td>
+        <td data-label="Piece">
+          <div style="display:flex;align-items:center;gap:8px;">
             ${imgHtml}
             <div>
-              <strong style="color:var(--text-main);font-size:12px;">${UI.escapeHtml(sale.name)}</strong>
-              <div style="font-size:10px;color:var(--text-muted);">${UI.escapeHtml(sale.category || 'Jewelry')}</div>
+              <strong style="color:var(--text-main);font-size:12.5px;">${UI.escapeHtml(sale.name)}</strong>
+              <div style="font-size:10.5px;color:var(--text-muted);">${UI.escapeHtml(sale.sku)} · ${UI.escapeHtml(sale.category || 'Jewelry')}</div>
             </div>
           </div>
         </td>
-        <td style="font-size:11.5px;color:var(--text-muted);">${mfgFmt}</td>
-        <td style="font-size:11.5px;color:var(--info-color, #38bdf8);font-weight:600;">
-          ${sale.daysElapsed}d
-          <div style="font-size:10px;color:var(--text-muted);font-weight:normal;">(${sale.monthsElapsed}m)</div>
-        </td>
-        <td>
+        <td data-label="Customer">
           <strong style="color:var(--text-main);font-size:12px;">${UI.escapeHtml(sale.customerName || '—')}</strong>
-          ${sale.brokerName && sale.brokerName !== '—' ? `<div style="font-size:10px;color:var(--text-muted);">Broker: ${UI.escapeHtml(sale.brokerName)}</div>` : ''}
+          ${sale.brokerName && sale.brokerName !== '—' ? `<div style="font-size:10.5px;color:var(--text-muted);">Broker: ${UI.escapeHtml(sale.brokerName)}</div>` : ''}
         </td>
-        <td style="text-align:right;font-size:11.5px;color:var(--text-muted);">₹${mfgCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-        <td style="text-align:right;font-size:11.5px;color:var(--text-muted);">₹${repCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-        <td style="text-align:right;font-weight:700;color:var(--text-gold-dark);font-size:12.5px;cursor:pointer;" class="btn-edit-sale-price-cell" title="Click to edit sale price">
-          <div style="display:inline-flex;align-items:center;gap:3px;justify-content:flex-end;">
+        <td data-label="Sold Price" style="text-align:right;font-weight:700;color:var(--text-gold-dark);font-size:12.5px;cursor:pointer;white-space:nowrap;" class="btn-edit-sale-price-cell" title="Click to edit sale price">
+          <div style="display:inline-flex;align-items:center;gap:4px;justify-content:flex-end;">
             <span>₹${soldPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" style="opacity:0.6;"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           </div>
         </td>
-        <td style="text-align:right;font-weight:700;font-size:12px;color:${mfgColor};">
+        <td data-label="Profit" style="text-align:right;font-weight:700;font-size:12px;color:${mfgColor};white-space:nowrap;">
           ${mfgSign}₹${mfgProfit.toLocaleString(undefined, { minimumFractionDigits: 2 })}
           <div style="font-size:10px;font-weight:600;opacity:0.85;">(${mfgSign}${mfgMarginPct.toFixed(1)}%)</div>
         </td>
-        <td style="text-align:right;font-weight:700;font-size:12px;color:${repColor};">
-          ${repSign}₹${repProfit.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-          <div style="font-size:10px;font-weight:600;opacity:0.85;">(${repSign}${repMarginPct.toFixed(1)}%)</div>
-        </td>
-        <td style="text-align:center;">
-          <div style="display:flex;gap:3px;justify-content:center;flex-wrap:nowrap;">
-            <button type="button" class="btn btn-secondary btn-small btn-edit-sale-price" style="font-size:10px;padding:2px 6px;white-space:nowrap;" title="Change sale price">
+        <td data-label="Actions" style="text-align:center;">
+          <div style="display:flex;gap:4px;justify-content:center;flex-wrap:nowrap;">
+            <button type="button" class="btn btn-secondary btn-small btn-toggle-sale-details" style="font-size:10px;padding:3px 7px;white-space:nowrap;" title="Show cost, holding days & replacement profit">
+              Details ▾
+            </button>
+            <button type="button" class="btn btn-secondary btn-small btn-edit-sale-price" style="font-size:10px;padding:3px 7px;white-space:nowrap;" title="Change sale price">
               Edit
             </button>
-            <button type="button" class="btn btn-secondary btn-small btn-return-sale" style="font-size:10px;padding:2px 6px;white-space:nowrap;color:var(--danger-red, #ef4444);border-color:rgba(239,68,68,0.3);" title="Return piece back to In Stock inventory">
+            <button type="button" class="btn btn-secondary btn-small btn-return-sale" style="font-size:10px;padding:3px 7px;white-space:nowrap;color:var(--danger-red, #ef4444);border-color:rgba(239,68,68,0.3);" title="Return piece back to In Stock inventory">
               Return
             </button>
           </div>
         </td>
       `;
+
+      // Expandable details sub-row (Mfg Date, Holding Days, Mfg/Replacement Costs, Replacement Profit, Notes)
+      const detailTr = document.createElement('tr');
+      detailTr.className = 'sale-detail-subrow hidden';
+      detailTr.setAttribute('data-sale-detail-for', sale.id);
+      detailTr.innerHTML = `
+        <td colspan="6" style="background: var(--bg-base); padding: 10px 16px; border-top: none;">
+          <div class="sale-detail-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;font-size:11.5px;">
+            <div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Mfg Date</span><strong>${mfgFmt}</strong></div>
+            <div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Holding Period</span><strong>${sale.daysElapsed}d (${sale.monthsElapsed}m)</strong></div>
+            <div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Mfg Cost</span><strong>₹${mfgCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></div>
+            <div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Replacement Cost</span><strong>₹${repCost.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></div>
+            <div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Replacement Profit</span><strong style="color:${repColor};">${repSign}₹${repProfit.toLocaleString(undefined, { minimumFractionDigits: 2 })} (${repSign}${repMarginPct.toFixed(1)}%)</strong></div>
+            ${sale.memoNumber && sale.memoNumber !== '—' ? `<div><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Memo #</span><strong>${UI.escapeHtml(sale.memoNumber)}</strong></div>` : ''}
+            ${sale.notes ? `<div style="grid-column:1 / -1;"><span style="color:var(--text-muted);display:block;font-size:10px;text-transform:uppercase;">Notes</span><span>${UI.escapeHtml(sale.notes)}</span></div>` : ''}
+          </div>
+        </td>
+      `;
+
+      const detailsBtn = tr.querySelector('.btn-toggle-sale-details');
+      if (detailsBtn) {
+        detailsBtn.addEventListener('click', () => {
+          const isHidden = detailTr.classList.toggle('hidden');
+          detailsBtn.textContent = isHidden ? 'Details ▾' : 'Hide ▴';
+        });
+      }
 
       const thumbImg = tr.querySelector('.sales-thumb-img');
       if (thumbImg && mainItem) {
@@ -449,6 +483,7 @@ const JewelrySalesController = {
       }
 
       fragment.appendChild(tr);
+      fragment.appendChild(detailTr);
     });
 
     tbody.appendChild(fragment);
@@ -511,6 +546,37 @@ const JewelrySalesController = {
       repCostInp.dataset.replacementCost = replacementCost;
     }
 
+    // Refresh reference price banner so previous sale's quote/valuation never leaks in
+    const mainItem = (DBManager.getItems() || []).find(i =>
+      (saleRecord.itemId && i.id === saleRecord.itemId) ||
+      (!saleRecord.itemId && saleRecord.sku && i.sku === saleRecord.sku)
+    );
+    const goldRate = DBManager.getSettings().goldRate24kt ? Number(DBManager.getSettings().goldRate24kt.ratePerGram || 0) : 0;
+    const evalItem = mainItem ? Calc.evaluateItem(mainItem, goldRate) : null;
+    const refStockEl = document.getElementById('jewelry-sale-ref-stock-price');
+    if (refStockEl) {
+      const refStockPrice = evalItem ? Math.round(evalItem.sellingPrice) : Math.round(Number(saleRecord.soldPrice) || 0);
+      refStockEl.textContent = `₹${refStockPrice.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    }
+    const memoWrapper = document.getElementById('jewelry-sale-ref-memo-wrapper');
+    const memoPriceEl = document.getElementById('jewelry-sale-ref-memo-price');
+    let linkedMemoItem = null;
+    if (saleRecord.memoId) {
+      const linkedMemo = (DBManager.getJewelryMemos ? DBManager.getJewelryMemos() : []).find(m => m.id === saleRecord.memoId);
+      if (linkedMemo && Array.isArray(linkedMemo.items)) {
+        linkedMemoItem = linkedMemo.items.find(mi =>
+          (saleRecord.itemId && mi.itemId === saleRecord.itemId) ||
+          (saleRecord.sku && mi.sku === saleRecord.sku)
+        );
+      }
+    }
+    if (linkedMemoItem && linkedMemoItem.sellingPrice !== undefined) {
+      if (memoWrapper) memoWrapper.style.display = '';
+      if (memoPriceEl) memoPriceEl.textContent = `₹${Number(linkedMemoItem.sellingPrice).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    } else if (memoWrapper) {
+      memoWrapper.style.display = 'none';
+    }
+
     const finalPriceInp = document.getElementById('jewelry-sale-final-price');
     if (finalPriceInp) {
       finalPriceInp.value = Number(saleRecord.soldPrice) || 0;
@@ -542,10 +608,9 @@ const JewelrySalesController = {
     UI.confirm(`Are you sure you want to return "${name}" (${sku}) back to In Stock inventory?\n\nThis will reverse the sale ledger entry and restore all original specifications and valuations back into active stock.`, async () => {
       const nowIso = new Date().toISOString();
       if (!DBManager.database.items) DBManager.database.items = [];
-      let mainItem = DBManager.database.items.find(i =>
-        (saleRecord.itemId && i.id === saleRecord.itemId) ||
-        (saleRecord.sku && i.sku && i.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase())
-      );
+      let mainItem = (saleRecord.itemId && DBManager.database.items.find(i => i.id === saleRecord.itemId)) ||
+        (!saleRecord.itemId && saleRecord.sku && DBManager.database.items.find(i => i.sku && i.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase())) ||
+        null;
 
       const clearLifecycleFields = (item) => {
         item.status = 'In Stock';
@@ -563,14 +628,7 @@ const JewelrySalesController = {
         item.updatedAt = nowIso;
       };
 
-      if (mainItem && (mainItem.id === 'item_1' || !mainItem.name || mainItem.id === 'piece_101')) {
-        if (window.DBManager) {
-          await DBManager.deleteItem('jewel_catalog_items', mainItem.id);
-        } else {
-          DBManager.database.items = DBManager.database.items.filter(i => i.id !== mainItem.id);
-        }
-        mainItem = null;
-      } else if (mainItem) {
+      if (mainItem) {
         clearLifecycleFields(mainItem);
       } else if (saleRecord.itemSnapshot) {
         // Re-inflate item from preserved snapshot if missing
@@ -579,7 +637,7 @@ const JewelrySalesController = {
         DBManager.database.items.push(mainItem);
       }
 
-      // Update any linked memo items (matched by memoId OR by itemId/SKU where item was marked sold)
+      // Update any linked memo items (matched strictly by memoId + itemId/SKU so unrelated historical memos aren't altered)
       const memos = DBManager.database.jewelryMemos || [];
       const updatedMemos = [];
       for (const memo of memos) {
@@ -588,8 +646,9 @@ const JewelrySalesController = {
         let memoChanged = false;
         for (const mItem of memo.items) {
           if (!mItem) continue;
-          const matchesPiece = (saleRecord.itemId && mItem.itemId && String(mItem.itemId) === String(saleRecord.itemId)) ||
-                               (saleRecord.sku && mItem.sku && mItem.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase());
+          const matchesPiece = saleRecord.itemId
+            ? (mItem.itemId && String(mItem.itemId) === String(saleRecord.itemId))
+            : (saleRecord.sku && mItem.sku && mItem.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase());
           if (matchesPiece && (isTargetMemo || mItem.status === 'sold')) {
             mItem.status = 'returned';
             mItem.soldPrice = null;
@@ -607,14 +666,14 @@ const JewelrySalesController = {
         }
       }
 
-      // Collect ALL matching sale records (canonical + any duplicates) BEFORE deleting so indexes and cloud tombstones clean up every copy
-      const matchingSales = (DBManager.database.jewelrySales || []).filter(s =>
-        s && (
-          s.id === saleRecord.id ||
-          (saleRecord.itemId && s.itemId && String(s.itemId) === String(saleRecord.itemId)) ||
-          (saleRecord.sku && s.sku && s.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase())
-        )
-      );
+      // Match sale record strictly by sale ID (plus same itemId duplicates); NEVER delete unrelated historical sales sharing a SKU
+      const matchingSales = (DBManager.database.jewelrySales || []).filter(s => {
+        if (!s) return false;
+        if (saleRecord.id && s.id === saleRecord.id) return true;
+        if (saleRecord.itemId && s.itemId && String(s.itemId) === String(saleRecord.itemId)) return true;
+        if (!saleRecord.id && !saleRecord.itemId && saleRecord.sku && s.sku && s.sku.trim().toLowerCase() === saleRecord.sku.trim().toLowerCase()) return true;
+        return false;
+      });
       const saleIdsToDelete = matchingSales.length > 0
         ? Array.from(new Set(matchingSales.map(s => s.id).filter(Boolean)))
         : (saleRecord.id ? [saleRecord.id] : []);

@@ -51,20 +51,54 @@ const Settings = {
       privacyBtn.addEventListener('click', () => UI.openModal('modal-privacy-policy'));
     }
 
+    // Advanced -> Activity Logs shortcut
+    const openLogsBtn = document.getElementById('btn-settings-open-logs');
+    if (openLogsBtn) {
+      openLogsBtn.addEventListener('click', () => {
+        if (window.App && typeof App.switchTab === 'function') App.switchTab('tab-logs');
+      });
+    }
+
+    // Configurable Memo Overdue Threshold (Days)
+    const overdueInput = document.getElementById('setting-memo-overdue-days');
+    if (overdueInput) {
+      overdueInput.value = String(this.getMemoOverdueDays());
+      overdueInput.addEventListener('change', async () => {
+        const val = Math.max(1, Math.min(365, Math.round(Number(overdueInput.value) || 7)));
+        overdueInput.value = String(val);
+        try { localStorage.setItem('jv-memo-overdue-days', String(val)); } catch (_) {}
+        if (window.DBManager && DBManager.database) {
+          if (!DBManager.database.settings) DBManager.database.settings = {};
+          DBManager.database.settings.memoOverdueDays = val;
+          try { await DBManager.saveSettings({ memoOverdueDays: val }); } catch (_) {}
+        }
+        if (window.App && typeof App.refreshAllDisplays === 'function') App.refreshAllDisplays();
+        UI.showToast(`Memo overdue threshold set to ${val} days.`);
+      });
+    }
+
     // Initialize Cloud Sync & OneDrive Backup UI
     this.initCloudSyncUI();
     this.initOneDriveBackupUI();
+  },
+
+  getMemoOverdueDays() {
+    const dbVal = window.DBManager && DBManager.getSettings ? Number(DBManager.getSettings().memoOverdueDays) : NaN;
+    if (Number.isFinite(dbVal) && dbVal >= 1) return Math.round(dbVal);
+    try {
+      const stored = Number(localStorage.getItem('jv-memo-overdue-days'));
+      if (Number.isFinite(stored) && stored >= 1) return Math.round(stored);
+    } catch (_) {}
+    return 7;
   },
 
   handleDisconnectVault() {
     UI.confirm("Are you sure you want to disconnect this database?\n\nThis will return you to the setup screen where you can choose a different database.", async () => {
       try {
         await DBManager.disconnectVault();
-        document.getElementById('view-settings').classList.remove('active');
-        document.getElementById('view-dashboard').classList.remove('active');
-        document.getElementById('view-catalog').classList.remove('active');
-        
-        Startup.init();
+        if (window.Startup && typeof window.Startup.showStartupScreen === 'function') {
+          await Startup.showStartupScreen();
+        }
       } catch (err) {
         UI.showToast(err.message, true);
       }
@@ -271,8 +305,9 @@ const Settings = {
           UI.showToast("Sync already in progress...");
           return;
         }
-        UI.showToast("Initiating full cloud synchronization...");
+        const origLabel = btnSyncNow.textContent;
         btnSyncNow.disabled = true;
+        btnSyncNow.textContent = 'Syncing…';
         try {
           const res = await window.CloudSync.syncAll(DBManager.database, { forceFull: true });
           if (res.success) {
@@ -288,6 +323,7 @@ const Settings = {
           UI.showToast("Cloud sync note: " + e.message, false);
         } finally {
           btnSyncNow.disabled = false;
+          btnSyncNow.textContent = origLabel;
         }
       });
     }

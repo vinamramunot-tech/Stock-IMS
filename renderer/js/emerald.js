@@ -51,6 +51,7 @@ const EmeraldController = {
 
     // Mobile Advanced Filters Drawer Toggle for Emerald Catalog
     const toggleEmeraldFiltersBtn = document.getElementById('btn-toggle-emerald-filters');
+    const toggleEmeraldFiltersDesktopBtn = document.getElementById('btn-toggle-emerald-filters-desktop');
     const emeraldFiltersGroup = document.querySelector('#tab-emerald-catalog .filters-group');
     if (toggleEmeraldFiltersBtn && emeraldFiltersGroup) {
       toggleEmeraldFiltersBtn.addEventListener('click', () => {
@@ -60,6 +61,41 @@ const EmeraldController = {
         if (window.App && typeof App.triggerHaptic === 'function') {
           App.triggerHaptic('light');
         }
+      });
+    }
+    if (toggleEmeraldFiltersDesktopBtn && emeraldFiltersGroup) {
+      toggleEmeraldFiltersDesktopBtn.addEventListener('click', () => {
+        const isCollapsed = emeraldFiltersGroup.classList.toggle('desktop-collapsed');
+        toggleEmeraldFiltersDesktopBtn.setAttribute('aria-expanded', String(!isCollapsed));
+      });
+    }
+
+    // Emerald View Photos button + Price View popover + Overflow menu
+    const btnEmPhotos = document.getElementById('btn-emerald-view-photos');
+    if (btnEmPhotos) {
+      btnEmPhotos.addEventListener('click', () => {
+        if (window.App && typeof App.switchTab === 'function') App.switchTab('tab-emerald-photos');
+      });
+    }
+    const btnEmPriceView = document.getElementById('btn-toggle-emerald-price-view');
+    const emPricePop = document.getElementById('emerald-price-view-popover');
+    if (btnEmPriceView && emPricePop) {
+      btnEmPriceView.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.toolbar-overflow-menu:not(.hidden)').forEach(m => { if (m !== emPricePop) m.classList.add('hidden'); });
+        emPricePop.classList.toggle('hidden');
+      });
+    }
+    const btnEmOverflow = document.getElementById('btn-emerald-overflow');
+    const emOverflowMenu = document.getElementById('emerald-overflow-menu');
+    if (btnEmOverflow && emOverflowMenu) {
+      btnEmOverflow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.toolbar-overflow-menu:not(.hidden)').forEach(m => { if (m !== emOverflowMenu) m.classList.add('hidden'); });
+        emOverflowMenu.classList.toggle('hidden');
+      });
+      emOverflowMenu.querySelectorAll('.toolbar-overflow-item').forEach(item => {
+        item.addEventListener('click', () => emOverflowMenu.classList.add('hidden'));
       });
     }
 
@@ -1295,37 +1331,33 @@ const EmeraldController = {
   populateGroupAutocomplete() { },
 
   populateGroupFilterOptions() {
-    const filterSelect = document.getElementById('emerald-filter-group');
-    if (!filterSelect) return;
-
-    const currentSelected = filterSelect.value;
     const allEmeralds = DBManager.getEmeralds();
-    const uniqueGroups = new Set();
 
+    const syncSelect = (id, allLabel, values) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      const currentSelected = sel.value;
+      const sorted = Array.from(new Set(values.map(v => String(v || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+      const newOptionsString = ["", ...sorted].join('\u0001');
+      const currentOptionsString = Array.from(sel.options).map(o => o.value).join('\u0001');
+      if (currentOptionsString !== newOptionsString) {
+        let html = `<option value="">${allLabel}</option>`;
+        sorted.forEach(v => {
+          html += `<option value="${UI.escapeHtml(v)}">${UI.escapeHtml(v)}</option>`;
+        });
+        sel.innerHTML = html;
+        sel.value = sorted.includes(currentSelected) ? currentSelected : "";
+      }
+    };
+
+    const groups = [];
     allEmeralds.forEach(e => {
-      if (e.group && e.group.trim()) {
-        uniqueGroups.add(e.group.trim());
-      }
+      if (e.group && e.group.trim()) groups.push(e.group.trim());
     });
-
-    const sortedGroups = Array.from(uniqueGroups).sort();
-
-    let optionsHtml = `<option value="">All Groups</option>`;
-    sortedGroups.forEach(g => {
-      optionsHtml += `<option value="${g}">${UI.escapeHtml(g)}</option>`;
-    });
-
-    const currentOptionsString = Array.from(filterSelect.options).map(o => o.value).join(',');
-    const newOptionsString = ["", ...sortedGroups].join(',');
-
-    if (currentOptionsString !== newOptionsString) {
-      filterSelect.innerHTML = optionsHtml;
-      if (uniqueGroups.has(currentSelected)) {
-        filterSelect.value = currentSelected;
-      } else {
-        filterSelect.value = "";
-      }
-    }
+    syncSelect('emerald-filter-group', 'All Groups', groups);
+    syncSelect('emerald-filter-shape', 'All Shapes', this._getKnownShapes ? this._getKnownShapes() : []);
+    syncSelect('emerald-filter-lustre', 'All Lustre Grades', this._getKnownLustres ? this._getKnownLustres() : []);
+    syncSelect('emerald-filter-origin', 'All Origins', this._getKnownOrigins ? this._getKnownOrigins() : []);
   },
 
   /**
@@ -1529,8 +1561,26 @@ const EmeraldController = {
       }
     }
 
-    // Dynamically populate group filter options
+    // Dynamically populate group, shape, lustre, origin filter options
     this.populateGroupFilterOptions();
+
+    // Update desktop Filters badge & Price View active indicator
+    const emFilterBadge = document.getElementById('emerald-active-filter-count');
+    if (emFilterBadge) {
+      let count = 0;
+      if (document.getElementById('emerald-filter-group')?.value) count++;
+      if (document.getElementById('emerald-filter-shape')?.value) count++;
+      if (document.getElementById('emerald-filter-lustre')?.value) count++;
+      if (document.getElementById('emerald-filter-origin')?.value) count++;
+      const sVal = document.getElementById('emerald-sort-items')?.value;
+      if (sVal && sVal !== 'newest') count++;
+      emFilterBadge.textContent = String(count);
+      emFilterBadge.classList.toggle('hidden', count === 0);
+    }
+    const emPriceDot = document.getElementById('emerald-price-view-badge');
+    if (emPriceDot) {
+      emPriceDot.classList.toggle('hidden', !isMultiplierEnabled);
+    }
 
     let filtered = this.getFilteredEmeralds();
     const sortVal = document.getElementById('emerald-sort-items')?.value || '';
@@ -1572,6 +1622,28 @@ const EmeraldController = {
       gridContainer.classList.add('hidden');
       flatContainer.classList.add('hidden');
       emptyState.classList.remove('hidden');
+      const allCount = (DBManager.getEmeralds() || []).length;
+      const titleEl = emptyState.querySelector('h2, h3');
+      const descEl = emptyState.querySelector('p');
+      let resetBtn = emptyState.querySelector('.btn-empty-reset-emerald-filters');
+      if (allCount > 0) {
+        if (titleEl) titleEl.textContent = 'No Pudias Match Your Filters';
+        if (descEl) descEl.textContent = 'Try adjusting your search or resetting the active filters.';
+        if (!resetBtn) {
+          resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.className = 'btn btn-secondary btn-empty-reset-emerald-filters';
+          resetBtn.style.marginTop = '10px';
+          resetBtn.textContent = 'Reset Filters';
+          resetBtn.addEventListener('click', () => this.clearFilters());
+          emptyState.appendChild(resetBtn);
+        }
+        resetBtn.classList.remove('hidden');
+      } else {
+        if (titleEl) titleEl.textContent = 'Your Emerald Vault is Empty';
+        if (descEl) descEl.textContent = 'Add your first emerald pudia lot to start tracking inventory.';
+        if (resetBtn) resetBtn.classList.add('hidden');
+      }
       return;
     }
 
@@ -1692,7 +1764,12 @@ const EmeraldController = {
           <span style="background-color: var(--bg-base); padding: 2px 8px; border-radius: 10px; font-size: 11px; color: var(--text-muted);">Weight: <strong style="color: var(--text-main);">${group.totalWeight.toFixed(2)} cts</strong></span>
           <span class="cost-price-data" style="background-color: var(--bg-base); padding: 2px 8px; border-radius: 10px; font-size: 11px; color: var(--text-muted);">Value: <strong style="color: var(--text-gold-dark);">₹${group.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></span>
           <span style="background-color: var(--bg-base); padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--text-main);">${group.items.length} Pudias</span>
-          <button type="button" class="btn btn-danger btn-small btn-delete-group" data-client-hide style="padding: 2px 8px; font-size: 11px; margin-left: auto;" title="Delete Entire Group">Delete</button>
+          <div class="row-overflow-wrap" data-client-hide style="position: relative; margin-left: auto;">
+            <button type="button" class="btn btn-secondary btn-small btn-group-overflow" aria-label="Group options" title="Group options" style="padding: 2px 8px; font-size: 13px; line-height: 1;">⋯</button>
+            <div class="row-overflow-menu hidden" style="position: absolute; right: 0; top: 100%; margin-top: 4px; min-width: 170px; background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.28); z-index: 40; padding: 4px;">
+              <button type="button" class="btn btn-danger btn-small btn-delete-group" style="width: 100%; text-align: left; font-size: 11px; padding: 6px 10px;">Delete Entire Group…</button>
+            </div>
+          </div>
         </div>`;
 
       groupHeader.innerHTML = groupHeaderHtml;
@@ -1724,7 +1801,12 @@ const EmeraldController = {
           <span>Weight: <strong style="color: var(--text-main);">${grade.totalWeight.toFixed(2)} cts</strong></span>
           <span class="cost-price-data" style="background-color: var(--bg-base); padding: 2px 8px; border-radius: 10px; font-size: 11px; color: var(--text-muted);">Value: <strong style="color: var(--text-gold-dark);">₹${grade.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></span>
           <span style="background-color: var(--bg-base); padding: 1px 6px; border-radius: 10px; font-size: 10px; font-weight: 600; color: var(--text-main);">${grade.items.length} items</span>
-          <button type="button" class="btn btn-danger btn-small btn-delete-grade" data-client-hide style="padding: 2px 6px; font-size: 10px;" title="Delete Entire Grade">Delete</button>
+          <div class="row-overflow-wrap" data-client-hide style="position: relative;">
+            <button type="button" class="btn btn-secondary btn-small btn-grade-overflow" aria-label="Grade options" title="Grade options" style="padding: 2px 7px; font-size: 13px; line-height: 1;">⋯</button>
+            <div class="row-overflow-menu hidden" style="position: absolute; right: 0; top: 100%; margin-top: 4px; min-width: 170px; background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.28); z-index: 40; padding: 4px;">
+              <button type="button" class="btn btn-danger btn-small btn-delete-grade" style="width: 100%; text-align: left; font-size: 11px; padding: 6px 10px;">Delete Entire Grade…</button>
+            </div>
+          </div>
         </div>`;
 
         gradeHeader.innerHTML = gradeTitleCol + gradeStatsCol;
@@ -1777,7 +1859,6 @@ const EmeraldController = {
           const pudiaStatsCol = `<div style="display: flex; align-items: center; gap: 15px; font-size: 12px; color: var(--text-muted); flex-wrap: wrap;">
             <span>Weight: <strong style="color: var(--text-main);">${totalWeight.toFixed(2)} cts</strong></span>
             ${memoCarats > 0 ? `<span>In Company: <strong style="color: #30D158;">${inCompanyWeight.toFixed(2)} cts</strong></span>` : ''}
-            ${memoCarats > 0 ? `<span>On Memo: <strong style="color: var(--text-gold-dark);">${memoCarats.toFixed(2)} cts</strong></span>` : ''}
             <span>Pcs: <strong style="color: var(--text-main);">${totalPieces}</strong></span>
             <span class="cost-price-data">Rate: <strong style="color: var(--text-main);">${rateHtml}</strong></span>
             <span class="cost-price-data">Value: <strong style="color: var(--text-gold-dark);">${valueHtml}</strong></span>
@@ -1820,10 +1901,13 @@ const EmeraldController = {
           }
 
           const dollarPriceHtml = usdRate > 0 ? `
-            <div style="display: flex; flex-wrap: wrap; gap: 8px 15px; margin-top: 10px; padding: 8px; border: 1px dashed var(--border-light); background-color: var(--bg-card); font-size: 11px;">
-              <div><strong>Price/ct (USD):</strong> ${usdPriceDisplay}</div>
-              <div><strong>Value (USD):</strong> ${usdValueDisplay}</div>
-            </div>
+            <details class="pudia-usd-disclosure" style="margin-top: 8px; font-size: 11px;">
+              <summary style="cursor: pointer; color: var(--text-muted); font-weight: 600;">USD Equivalent (${usdPriceDisplay}/ct)</summary>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px 15px; margin-top: 6px; padding: 8px; border: 1px dashed var(--border-light); background-color: var(--bg-card);">
+                <div><strong>Price/ct (USD):</strong> ${usdPriceDisplay}</div>
+                <div><strong>Value (USD):</strong> ${usdValueDisplay}</div>
+              </div>
+            </details>
           ` : '';
 
           let imageColHtml = '';
@@ -1867,11 +1951,6 @@ const EmeraldController = {
                   <div><strong>Shape:</strong> ${shapesDisplay}</div>
                   ${item.stockType !== 'Single Pieces' ? `<div><strong>Lustre Grade:</strong> ${UI.escapeHtml(item.lustreGrade || 'N/A')}</div>` : ''}
                 </div>
-                ${memoCarats > 0 ? `
-                  <div style="margin-top:10px;padding:8px 12px;background:rgba(212,175,55,0.08);border:1px solid rgba(212,175,55,0.25);border-radius:4px;font-size:12px;color:var(--text-gold-dark);font-weight:600;display:flex;align-items:center;gap:6px;">
-                    🏷️ <span>${memoCarats.toFixed(2)} cts of this Pudia are currently out on Memo (In Company: ${inCompanyWeight.toFixed(2)} cts).</span>
-                  </div>
-                ` : ''}
                 ${dollarPriceHtml}
               </div>
               <div>
@@ -1882,10 +1961,10 @@ const EmeraldController = {
                 ${imageColHtml}
               </div>
             </div>
-            <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 15px; border-top: 1px solid var(--border-light); padding-top: 12px; align-items:center;">
-              <button type="button" class="btn btn-secondary btn-small btn-split" title="Split parcel into child lot or layout">✂️ Split Pudia</button>
-              <button type="button" class="btn btn-secondary btn-small btn-edit" title="Edit details">Edit Details</button>
-              <button type="button" class="btn btn-danger btn-small btn-delete" title="Delete emerald">Delete</button>
+            <div data-client-hide style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 15px; border-top: 1px solid var(--border-light); padding-top: 12px; align-items:center;">
+              <button type="button" class="btn btn-secondary btn-small btn-split" data-client-hide title="Split parcel into child lot or layout">✂️ Split Pudia</button>
+              <button type="button" class="btn btn-secondary btn-small btn-edit" data-client-hide title="Edit details">Edit Details</button>
+              <button type="button" class="btn btn-danger btn-small btn-delete" data-client-hide title="Delete emerald">Delete</button>
             </div>
           `;
 
@@ -1943,10 +2022,19 @@ const EmeraldController = {
 
         gradeBlock.appendChild(gradeBody);
 
-        // Wire up grade header click toggle
+        // Wire up grade header click toggle & overflow menu
         gradeHeader.addEventListener('click', (ev) => {
+          if (ev.target.closest('.btn-grade-overflow')) {
+            ev.stopPropagation();
+            const menu = gradeHeader.querySelector('.row-overflow-menu');
+            document.querySelectorAll('.row-overflow-menu:not(.hidden)').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+            if (menu) menu.classList.toggle('hidden');
+            return;
+          }
           if (ev.target.closest('.btn-delete-grade')) {
             ev.stopPropagation();
+            const menu = gradeHeader.querySelector('.row-overflow-menu');
+            if (menu) menu.classList.add('hidden');
             this.handleDeleteEmeraldGrade(group.name, grade.name);
             return;
           }
@@ -1964,10 +2052,19 @@ const EmeraldController = {
 
       groupCard.appendChild(groupBody);
 
-      // Wire up group header click toggle
+      // Wire up group header click toggle & overflow menu
       groupHeader.addEventListener('click', (ev) => {
+        if (ev.target.closest('.btn-group-overflow')) {
+          ev.stopPropagation();
+          const menu = groupHeader.querySelector('.row-overflow-menu');
+          document.querySelectorAll('.row-overflow-menu:not(.hidden)').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+          if (menu) menu.classList.toggle('hidden');
+          return;
+        }
         if (ev.target.closest('.btn-delete-group')) {
           ev.stopPropagation();
+          const menu = groupHeader.querySelector('.row-overflow-menu');
+          if (menu) menu.classList.add('hidden');
           this.handleDeleteEmeraldGroup(group.name);
           return;
         }
@@ -2118,7 +2215,9 @@ const EmeraldController = {
       const layoutCategory = stockType === 'Layout / Matched Suite' ? (document.getElementById('emerald-layout-category')?.value || 'Graduated Necklace Line') : null;
       const layoutProgression = stockType === 'Layout / Matched Suite' ? (document.getElementById('emerald-layout-progression')?.value.trim() || '') : null;
 
+      // Preserve lineage, split/merge history, notes, and any extra fields when editing an existing emerald
       const parsedPudia = {
+        ...(isEdit && this.activeEmeraldState ? this.activeEmeraldState : {}),
         id: isEdit ? document.getElementById('emerald-item-id').value : 'emerald_' + (Date.now() + idx),
         stockType,
         layoutCategory,
@@ -2133,7 +2232,7 @@ const EmeraldController = {
         group,
         origins,
         image,
-        createdAt: isEdit ? this.activeEmeraldState.createdAt : new Date().toISOString(),
+        createdAt: isEdit ? (this.activeEmeraldState.createdAt || new Date().toISOString()) : new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
 
@@ -2281,26 +2380,41 @@ const EmeraldController = {
       return;
     }
 
-    UI.confirm(`Are you absolutely sure you want to delete ALL emeralds in the group "${groupName}"? This cannot be undone.`, async () => {
-      try {
-        const toDelete = DBManager.database.emeralds.filter(e => resolveGroup(e) === groupName);
-        const deletedIds = toDelete.map(e => e.id);
-        const deletedCount = deletedIds.length;
+    const totalGroupWeight = inGroup.reduce((s, e) => s + this.getEmeraldWeight(e), 0);
+    const filteredVisibleInGroup = this.getFilteredEmeralds().filter(e => resolveGroup(e) === groupName).length;
+    const filterWarning = filteredVisibleInGroup < inGroup.length
+      ? `\n\n⚠️ Note: Active filters are hiding ${inGroup.length - filteredVisibleInGroup} additional pudia(s) in this group — ALL ${inGroup.length} pudia(s) will be permanently deleted.`
+      : '';
 
-        if (window.DBManager) {
-          deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
-        } else {
-          DBManager.database.emeralds = DBManager.database.emeralds.filter(e => resolveGroup(e) !== groupName);
+    UI.prompt(
+      `Delete Entire Group "${groupName}"?`,
+      `This will permanently delete ALL ${inGroup.length} pudia(s) (${totalGroupWeight.toFixed(2)} cts) in group "${groupName}".${filterWarning}\n\nType DELETE to confirm:`,
+      '',
+      async (typed) => {
+        if (String(typed || '').trim().toUpperCase() !== 'DELETE') {
+          UI.showToast('Group deletion cancelled (confirmation text did not match DELETE).', true);
+          return;
         }
+        try {
+          const toDelete = DBManager.database.emeralds.filter(e => resolveGroup(e) === groupName);
+          const deletedIds = toDelete.map(e => e.id);
+          const deletedCount = deletedIds.length;
 
-        DBManager.addLog("DELETE", `group_${groupName}`, "Emerald Group", `Deleted emerald group "${groupName}" (${deletedCount} items)`, []);
-        UI.showToast(`Deleted ${deletedCount} items from group "${groupName}".`);
-        App.refreshAllDisplays();
-        await DBManager.saveVault();
-      } catch (err) {
-        UI.showToast(err.message, true);
+          if (window.DBManager) {
+            deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
+          } else {
+            DBManager.database.emeralds = DBManager.database.emeralds.filter(e => resolveGroup(e) !== groupName);
+          }
+
+          DBManager.addLog("DELETE", `group_${groupName}`, "Emerald Group", `Deleted emerald group "${groupName}" (${deletedCount} items)`, []);
+          UI.showToast(`Deleted ${deletedCount} items from group "${groupName}".`);
+          App.refreshAllDisplays();
+          await DBManager.saveVault();
+        } catch (err) {
+          UI.showToast(err.message, true);
+        }
       }
-    });
+    );
   },
 
   async handleDeleteEmeraldGrade(groupName, gradeName) {
@@ -2322,26 +2436,41 @@ const EmeraldController = {
       return;
     }
 
-    UI.confirm(`Are you absolutely sure you want to delete ALL emeralds in the grade "${gradeName}" (Group: "${groupName}")? This cannot be undone.`, async () => {
-      try {
-        const toDelete = DBManager.database.emeralds.filter(e => resolveGroup(e) === groupName && resolveGrade(e) === gradeName);
-        const deletedIds = toDelete.map(e => e.id);
-        const deletedCount = deletedIds.length;
+    const totalGradeWeight = inGrade.reduce((s, e) => s + this.getEmeraldWeight(e), 0);
+    const filteredVisibleInGrade = this.getFilteredEmeralds().filter(e => resolveGroup(e) === groupName && resolveGrade(e) === gradeName).length;
+    const filterWarning = filteredVisibleInGrade < inGrade.length
+      ? `\n\n⚠️ Note: Active filters are hiding ${inGrade.length - filteredVisibleInGrade} additional pudia(s) in this grade — ALL ${inGrade.length} pudia(s) will be permanently deleted.`
+      : '';
 
-        if (window.DBManager) {
-          deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
-        } else {
-          DBManager.database.emeralds = DBManager.database.emeralds.filter(e => !(resolveGroup(e) === groupName && resolveGrade(e) === gradeName));
+    UI.prompt(
+      `Delete Entire Grade "${gradeName}"?`,
+      `This will permanently delete ALL ${inGrade.length} pudia(s) (${totalGradeWeight.toFixed(2)} cts) in grade "${gradeName}" (Group: "${groupName}").${filterWarning}\n\nType DELETE to confirm:`,
+      '',
+      async (typed) => {
+        if (String(typed || '').trim().toUpperCase() !== 'DELETE') {
+          UI.showToast('Grade deletion cancelled (confirmation text did not match DELETE).', true);
+          return;
         }
+        try {
+          const toDelete = DBManager.database.emeralds.filter(e => resolveGroup(e) === groupName && resolveGrade(e) === gradeName);
+          const deletedIds = toDelete.map(e => e.id);
+          const deletedCount = deletedIds.length;
 
-        DBManager.addLog("DELETE", `grade_${groupName}_${gradeName}`, "Emerald Grade", `Deleted emerald grade "${gradeName}" from group "${groupName}" (${deletedCount} items)`, []);
-        UI.showToast(`Deleted ${deletedCount} items from grade "${gradeName}".`);
-        App.refreshAllDisplays();
-        await DBManager.saveVault();
-      } catch (err) {
-        UI.showToast(err.message, true);
+          if (window.DBManager) {
+            deletedIds.forEach(id => DBManager.deleteItem('jewel_catalog_emeralds', id));
+          } else {
+            DBManager.database.emeralds = DBManager.database.emeralds.filter(e => !(resolveGroup(e) === groupName && resolveGrade(e) === gradeName));
+          }
+
+          DBManager.addLog("DELETE", `grade_${groupName}_${gradeName}`, "Emerald Grade", `Deleted emerald grade "${gradeName}" from group "${groupName}" (${deletedCount} items)`, []);
+          UI.showToast(`Deleted ${deletedCount} items from grade "${gradeName}".`);
+          App.refreshAllDisplays();
+          await DBManager.saveVault();
+        } catch (err) {
+          UI.showToast(err.message, true);
+        }
       }
-    });
+    );
   },
 
   openPrintModal() {
@@ -4195,36 +4324,95 @@ const EmeraldController = {
       return;
     }
 
-    // Calculate proportions
+    if (splitPieces !== null && (isNaN(splitPieces) || splitPieces < 0 || splitPieces > totalPieces)) {
+      UI.showToast(`Split pieces must be between 0 and ${totalPieces}.`, true);
+      return;
+    }
+
+    // Calculate proportions with STRICT piece & weight conservation (parent + child === original total)
     const ratioChild = splitCarats / totalWeight;
     const ratioParent = remParentWeight / totalWeight;
+    const childTotalPieces = splitPieces !== null
+      ? Math.max(0, Math.min(totalPieces, splitPieces))
+      : Math.max(0, Math.min(totalPieces, Math.round(totalPieces * ratioChild)));
 
-    // Distribute sizes
+    // Proportional largest-remainder integer distributor bounded by caps
+    const distributeConservedIntegers = (weights, target, caps) => {
+      const n = weights.length;
+      if (n === 0) return [];
+      const sumW = weights.reduce((a, b) => a + Math.max(0, b), 0);
+      const result = new Array(n).fill(0);
+      const remainders = [];
+      let allocated = 0;
+
+      for (let i = 0; i < n; i++) {
+        const share = sumW > 0 ? (Math.max(0, weights[i]) / sumW) * target : target / n;
+        const cap = caps ? Math.max(0, Math.floor(caps[i])) : Infinity;
+        const floored = Math.min(cap, Math.floor(share));
+        result[i] = floored;
+        allocated += floored;
+        remainders.push({ i, frac: share - floored, cap });
+      }
+
+      remainders.sort((a, b) => b.frac - a.frac);
+      let rem = target - allocated;
+      let guard = 0;
+      while (rem > 0 && guard < target + n) {
+        let progressed = false;
+        for (const r of remainders) {
+          if (rem <= 0) break;
+          if (result[r.i] < r.cap) {
+            result[r.i] += 1;
+            rem -= 1;
+            progressed = true;
+          }
+        }
+        if (!progressed) break;
+        guard++;
+      }
+      return result;
+    };
+
+    // Distribute sizes strictly conserving both carats and piece counts
     let parentSizes = [];
     let childSizes = [];
 
     if (parent.sizes && parent.sizes.length > 0) {
-      let allocatedParentWeight = 0;
       let allocatedChildWeight = 0;
+      const sizeCaps = parent.sizes.map(s => Math.max(0, Math.round(Number(s.pieces || 0))));
+      const pieceBasis = sizeCaps.some(p => p > 0) ? sizeCaps : parent.sizes.map(s => Number(s.weight || 0));
+      const childPieceAlloc = distributeConservedIntegers(pieceBasis, childTotalPieces, sizeCaps);
 
-      parentSizes = parent.sizes.map((s, idx) => {
+      parent.sizes.forEach((s, idx) => {
         const isLast = idx === parent.sizes.length - 1;
-        const w = isLast ? Number((remParentWeight - allocatedParentWeight).toFixed(3)) : Number((s.weight * ratioParent).toFixed(3));
-        allocatedParentWeight += w;
-        const p = Math.max(0, Math.round(s.pieces * ratioParent));
-        return { shape: s.shape, mm: s.mm, pieces: p, weight: w };
+        const origW = Number(s.weight || 0);
+        const childW = isLast
+          ? Number(Math.max(0, Math.min(origW, splitCarats - allocatedChildWeight)).toFixed(3))
+          : Number(Math.max(0, Math.min(origW, origW * ratioChild)).toFixed(3));
+        allocatedChildWeight = Number((allocatedChildWeight + childW).toFixed(3));
+        const parentW = Number(Math.max(0, origW - childW).toFixed(3));
+
+        const childP = childPieceAlloc[idx] || 0;
+        const parentP = Math.max(0, sizeCaps[idx] - childP);
+
+        parentSizes.push({ shape: s.shape, mm: s.mm, pieces: parentP, weight: parentW });
+        childSizes.push({ shape: s.shape, mm: s.mm, pieces: childP, weight: childW });
       });
 
-      childSizes = parent.sizes.map((s, idx) => {
-        const isLast = idx === parent.sizes.length - 1;
-        const w = isLast ? Number((splitCarats - allocatedChildWeight).toFixed(3)) : Number((s.weight * ratioChild).toFixed(3));
-        allocatedChildWeight += w;
-        const p = splitPieces !== null ? Math.max(0, Math.round(splitPieces * (s.weight / totalWeight))) : Math.max(0, Math.round(s.pieces * ratioChild));
-        return { shape: s.shape, mm: s.mm, pieces: p, weight: w };
-      });
+      // Reconcile any rounding delta on last row so totals match exact splitCarats & remParentWeight
+      const sumChildW = Number(childSizes.reduce((a, s) => a + s.weight, 0).toFixed(3));
+      const diffChildW = Number((splitCarats - sumChildW).toFixed(3));
+      if (Math.abs(diffChildW) > 0 && childSizes.length > 0) {
+        childSizes[childSizes.length - 1].weight = Number(Math.max(0, childSizes[childSizes.length - 1].weight + diffChildW).toFixed(3));
+      }
+      const sumParentW = Number(parentSizes.reduce((a, s) => a + s.weight, 0).toFixed(3));
+      const diffParentW = Number((remParentWeight - sumParentW).toFixed(3));
+      if (Math.abs(diffParentW) > 0 && parentSizes.length > 0) {
+        parentSizes[parentSizes.length - 1].weight = Number(Math.max(0, parentSizes[parentSizes.length - 1].weight + diffParentW).toFixed(3));
+      }
     } else {
-      const childPcs = splitPieces !== null ? splitPieces : Math.max(1, Math.round(totalPieces * ratioChild));
-      const parentPcs = Math.max(1, totalPieces - childPcs);
+      const childPcs = childTotalPieces;
+      const parentPcs = Math.max(0, totalPieces - childPcs);
       parentSizes = [{ shape: parent.shape || 'Emerald', mm: 'Mixed', pieces: parentPcs, weight: remParentWeight }];
       childSizes = [{ shape: parent.shape || 'Emerald', mm: 'Mixed', pieces: childPcs, weight: splitCarats }];
     }
@@ -4447,13 +4635,13 @@ const EmeraldController = {
     const destGroupInp = document.getElementById('merge-dest-group');
     const destOriginInp = document.getElementById('merge-dest-origin');
     const destPriceInp = document.getElementById('merge-dest-price');
-    const removeSourcesChk = document.getElementById('merge-remove-sources-chk');
 
     const destColor = destColorInp ? destColorInp.value.trim() : '';
     const destGroup = destGroupInp ? destGroupInp.value.trim() : '';
     const destOriginVal = destOriginInp ? destOriginInp.value.trim() : '';
     const destPrice = destPriceInp ? parseFloat(destPriceInp.value) || 0 : 0;
-    const shouldRemoveSources = removeSourcesChk ? removeSourcesChk.checked : true;
+    // Always archive/replace source parcels atomically so merged carats are NEVER double-counted
+    const shouldRemoveSources = true;
 
     if (!destColor) {
       UI.showToast("Please specify a Merged Pudia Number.", true);
@@ -4524,14 +4712,20 @@ const EmeraldController = {
       }];
     }
 
+    // Preserve shared stockType & lustreGrade from source parcels instead of forcing 'Calibrated'
+    const uniqueStockTypes = Array.from(new Set(selected.map(s => (s.stockType || '').trim()).filter(Boolean)));
+    const uniqueGrades = Array.from(new Set(selected.map(s => (s.lustreGrade || '').trim()).filter(Boolean)));
+    const mergedStockType = uniqueStockTypes.length === 1 ? uniqueStockTypes[0] : (uniqueStockTypes[0] || 'Calibrated Series');
+    const mergedLustreGrade = uniqueGrades.length === 1 ? uniqueGrades[0] : (uniqueGrades.join(' / ') || 'Mixed');
+
     const mergedPudiaId = 'emerald_' + Date.now();
     const mergedItem = {
       id: mergedPudiaId,
-      stockType: 'Calibrated Series',
+      stockType: mergedStockType,
       sizes: mergedSizes,
       weight: Number(totalCarats.toFixed(3)),
       shape: Array.from(shapesSet).join(', ') || 'Emerald',
-      lustreGrade: 'Calibrated',
+      lustreGrade: mergedLustreGrade,
       color: destColor,
       pricePerCarat: destPrice,
       pair: 'No',

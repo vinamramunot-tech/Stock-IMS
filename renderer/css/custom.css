@@ -3845,3 +3845,526 @@ tr.item-deleting {
               transform 0.28s cubic-bezier(0.4, 0, 0.2, 1),
               filter 0.28s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
+
+/* ==================== SPRINT 2: DECLUTTERED SHELL, HEADER, TOOLBARS & CARDS ==================== */
+
+/* Clean touch double-tap zoom prevention without breaking SVG clicks or pinch-zoom */
+button, a, input, select, label, .product-card, .photo-card, .nav-item, .mobile-nav-btn {
+  touch-action: manipulation;
+}
+
+/* Memo Action Sold Rate/Date grid (respects .hidden cleanly) */
+.memo-action-sold-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+.memo-action-sold-meta-grid.hidden {
+  display: none;
+}
+
+/* Header Suite Switcher Dropdown */
+.suite-dropdown-wrap,
+.rates-popover-wrap,
+.toolbar-overflow-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.suite-switcher-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-light);
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.suite-switcher-btn:hover {
+  background: var(--bg-base);
+  border-color: var(--border-dark);
+}
+
+.suite-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.suite-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 200px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  padding: 6px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.suite-dropdown-menu.hidden {
+  display: none;
+}
+
+.suite-dropdown-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.suite-dropdown-item:hover {
+  background: var(--bg-base);
+  color: var(--text-gold-dark);
+}
+
+/* Unified Header Rates Chip + Popover */
+.rates-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-base);
+  color: var(--text-main);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.rates-chip-btn:hover {
+  border-color: var(--text-gold-dark);
+}
+
+.rates-chip-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--text-gold-dark);
+}
+
+.rates-chip-value {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.rates-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 300px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  padding: 12px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rates-popover.hidden {
+  display: none;
+}
+
+.rates-popover .gold-rate-display {
+  width: 100%;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: var(--bg-base);
+  margin: 0;
+}
+
+.rate-popover-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Subtle syncing pulse on header Cloud status chip */
+#vault-info-container.is-syncing {
+  border-color: rgba(243, 156, 18, 0.55);
+}
+
+#vault-info-container.is-syncing #cloud-header-dot {
+  animation: pulse-dot-amber 1s ease-in-out infinite;
+}
+
+/* Decluttered Sidebar Group Heading */
+.sidebar-group-heading {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  padding-left: 12px;
+  letter-spacing: 0.08em;
+}
+
+/* Decluttered Catalog Toolbars */
+.decluttered-toolbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.toolbar-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.toolbar-primary-row .search-box {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
+.desktop-filters-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.filter-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--text-gold-dark);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.filter-count-badge.hidden {
+  display: none;
+}
+
+.price-view-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.price-view-active-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-gold-dark);
+}
+
+.price-view-active-dot.hidden {
+  display: none;
+}
+
+.btn-overflow-trigger {
+  height: 40px;
+  min-width: 40px;
+  padding: 0 10px;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toolbar-overflow-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 210px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+  padding: 8px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toolbar-overflow-menu.hidden {
+  display: none;
+}
+
+.price-view-popover {
+  min-width: 260px;
+  padding: 12px;
+}
+
+.price-view-divider {
+  height: 1px;
+  background: var(--border-light);
+  margin: 6px 0;
+}
+
+.toolbar-overflow-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-overflow-item:hover {
+  background: var(--bg-base);
+  color: var(--text-gold-dark);
+}
+
+/* Desktop collapsible filter drawer */
+@media (min-width: 769px) {
+  .decluttered-toolbar .filters-group.desktop-collapsed {
+    display: none;
+  }
+  .decluttered-toolbar .filters-group {
+    padding: 10px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    background: var(--bg-card);
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 768px) {
+  .desktop-filters-toggle-btn {
+    display: none !important;
+  }
+  .rates-popover-wrap {
+    display: none;
+  }
+}
+
+/* Sticky Floating Bottom Selection Bar (visible ONLY when items are selected) */
+.catalog-selection-bar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 750;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--text-gold-dark);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+.catalog-selection-bar.hidden {
+  display: none;
+}
+
+.selection-bar-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-gold-dark);
+  white-space: nowrap;
+}
+
+.selection-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Decluttered Jewelry Cards: Show Selling Price by default; Cost Breakdown behind toggle */
+body:not(.catalog-show-card-costs) .product-card .specs-mfg-cost,
+body:not(.catalog-show-card-costs) .product-card .specs-market-cost,
+body:not(.catalog-show-card-costs) .product-card .specs-home-cost,
+body:not(.catalog-show-card-costs) .product-card .broker-comm-data,
+body:not(.catalog-show-card-costs) .product-card .specs-pl {
+  display: none;
+}
+
+/* Detail modal pricing disclosure & Export modal format row */
+.detail-pricing-disclosure {
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+}
+
+.detail-pricing-summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-gold-dark);
+  user-select: none;
+}
+
+.export-excel-only-row {
+  display: flex;
+}
+
+.export-excel-only-row.hidden,
+#btn-submit-export-excel-jewelry-catalog.hidden,
+#btn-submit-print-jewelry-catalog.hidden,
+.sale-detail-subrow.hidden {
+  display: none;
+}
+
+.clickable-memo-row {
+  cursor: pointer;
+}
+
+.clickable-memo-row:hover {
+  background-color: rgba(212, 175, 55, 0.06);
+}
+
+/* ==================== SPRINT 4: MOBILE STACKED CARDS, CSS HYGIENE & ACCESSIBILITY ==================== */
+
+/* Active state class for Settings Appearance buttons (replaces inline JS colors) */
+#btn-theme-light.is-active,
+#btn-theme-dark.is-active,
+#btn-theme-reset.is-active {
+  border-color: var(--border-dark);
+  background-color: var(--text-main);
+  color: var(--bg-card);
+}
+
+/* Keyboard accessibility focus-visible ring */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--text-gold-dark, #d4af37);
+  outline-offset: 2px;
+}
+
+/* Touch accessibility: minimum 44px tap targets on touch / mobile viewports */
+@media (max-width: 768px), (pointer: coarse) {
+  .btn-close,
+  .btn-icon,
+  .btn-overflow-trigger,
+  .btn-memo-row-overflow,
+  .btn-group-overflow,
+  .btn-grade-overflow,
+  .suite-switcher-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* Mobile Stacked Card Layout (<600px) for Memo & Sales Tables */
+@media (max-width: 600px) {
+  .responsive-card-table {
+    border-collapse: separate;
+    border-spacing: 0 10px;
+    width: 100%;
+  }
+
+  .responsive-card-table thead {
+    display: none;
+  }
+
+  .responsive-card-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .responsive-card-table tbody tr:not(.sale-detail-subrow) {
+    display: block;
+    background: var(--bg-card);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  }
+
+  .responsive-card-table tbody tr:not(.sale-detail-subrow) td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border: none;
+    border-bottom: 1px dashed var(--border-light);
+    text-align: right;
+    max-width: none;
+  }
+
+  .responsive-card-table tbody tr:not(.sale-detail-subrow) td:last-child {
+    border-bottom: none;
+    padding-top: 10px;
+    justify-content: flex-end;
+  }
+
+  .responsive-card-table tbody tr:not(.sale-detail-subrow) td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .responsive-card-table tbody tr.sale-detail-subrow:not(.hidden) {
+    display: block;
+    margin-top: -10px;
+    border: 1px solid var(--border-light);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    overflow: hidden;
+  }
+
+  .responsive-card-table tbody tr.sale-detail-subrow td {
+    display: block;
+    width: 100%;
+  }
+}
+
+

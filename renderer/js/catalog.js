@@ -150,6 +150,77 @@ const Catalog = {
     document.getElementById('btn-view-list').addEventListener('click', () => {
       this.setViewType('list');
     });
+    const btnViewPhotos = document.getElementById('btn-view-photos');
+    if (btnViewPhotos) {
+      btnViewPhotos.addEventListener('click', () => {
+        if (window.App && typeof App.switchTab === 'function') App.switchTab('tab-jewelry-photos');
+      });
+    }
+
+    // Desktop Collapsible Filters Drawer Toggle
+    const btnToggleCatalogFilters = document.getElementById('btn-toggle-catalog-filters');
+    const catalogFiltersGroup = document.querySelector('#tab-catalog .filters-group');
+    if (btnToggleCatalogFilters && catalogFiltersGroup) {
+      btnToggleCatalogFilters.addEventListener('click', () => {
+        const isCollapsed = catalogFiltersGroup.classList.toggle('desktop-collapsed');
+        btnToggleCatalogFilters.setAttribute('aria-expanded', String(!isCollapsed));
+      });
+    }
+
+    // Price View Popover & Card Costs Visibility Toggle
+    const btnPriceView = document.getElementById('btn-toggle-price-view');
+    const priceViewPop = document.getElementById('catalog-price-view-popover');
+    if (btnPriceView && priceViewPop) {
+      btnPriceView.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.toolbar-overflow-menu:not(.hidden)').forEach(m => { if (m !== priceViewPop) m.classList.add('hidden'); });
+        priceViewPop.classList.toggle('hidden');
+      });
+    }
+
+    const cardCostsCb = document.getElementById('toggle-catalog-card-costs');
+    if (cardCostsCb) {
+      try {
+        const savedShowCosts = localStorage.getItem('jv-show-card-costs') === 'true';
+        cardCostsCb.checked = savedShowCosts;
+        document.body.classList.toggle('catalog-show-card-costs', savedShowCosts);
+      } catch (_) {}
+      cardCostsCb.addEventListener('change', () => {
+        const show = cardCostsCb.checked;
+        document.body.classList.toggle('catalog-show-card-costs', show);
+        try { localStorage.setItem('jv-show-card-costs', show ? 'true' : 'false'); } catch (_) {}
+      });
+    }
+
+    // Catalog Overflow Menu (Import Excel · Select All)
+    const btnCatalogOverflow = document.getElementById('btn-catalog-overflow');
+    const catalogOverflowMenu = document.getElementById('catalog-overflow-menu');
+    if (btnCatalogOverflow && catalogOverflowMenu) {
+      btnCatalogOverflow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.toolbar-overflow-menu:not(.hidden)').forEach(m => { if (m !== catalogOverflowMenu) m.classList.add('hidden'); });
+        catalogOverflowMenu.classList.toggle('hidden');
+      });
+      catalogOverflowMenu.querySelectorAll('.toolbar-overflow-item').forEach(item => {
+        item.addEventListener('click', () => catalogOverflowMenu.classList.add('hidden'));
+      });
+    }
+
+    const btnOverflowSelectAll = document.getElementById('btn-catalog-select-all-trigger');
+    if (btnOverflowSelectAll) {
+      btnOverflowSelectAll.addEventListener('click', () => {
+        const masterCb = document.getElementById('bulk-select-all');
+        if (masterCb) masterCb.click();
+      });
+    }
+
+    const btnSelBarClear = document.getElementById('btn-selection-bar-clear');
+    if (btnSelBarClear) {
+      btnSelBarClear.addEventListener('click', () => {
+        if (this.selectedItemIds) this.selectedItemIds.clear();
+        this.renderCatalogGrid(true);
+      });
+    }
 
     document.getElementById('btn-save-jewelry-piece').addEventListener('click', () => this.handleSaveJewelryPiece());
 
@@ -602,8 +673,18 @@ const Catalog = {
     // USD/INR rate header rendering
     const usdRate = DBManager.getSettings().usdToInr ? DBManager.getSettings().usdToInr.rate : 0;
     const usdDateStr = DBManager.getSettings().usdToInr ? DBManager.getSettings().usdToInr.effectiveDate : '';
-    document.getElementById('header-usd-rate').textContent = usdRate > 0 ? `₹${usdRate.toLocaleString()}` : '₹0.00';
-    document.getElementById('header-usd-date').textContent = usdDateStr ? `Effective: ${new Date(usdDateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'No date set';
+    const usdRateEl = document.getElementById('header-usd-rate');
+    if (usdRateEl) usdRateEl.textContent = usdRate > 0 ? `₹${usdRate.toLocaleString()}` : '₹0.00';
+    const usdDateEl = document.getElementById('header-usd-date');
+    if (usdDateEl) usdDateEl.textContent = usdDateStr ? `Effective: ${new Date(usdDateStr).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : 'No date set';
+
+    // Unified header Rates chip summary
+    const ratesSummaryEl = document.getElementById('header-rates-summary');
+    if (ratesSummaryEl) {
+      const goldPart = goldRate > 0 ? `24K ₹${goldRate.toLocaleString('en-IN')}/g` : '24K Set Rate';
+      const usdPart = usdRate > 0 ? `USD ₹${usdRate.toLocaleString('en-IN')}` : 'USD —';
+      ratesSummaryEl.textContent = `${goldPart} · ${usdPart}`;
+    }
 
     let totalPortfolioValuation = 0;
     let totalPortfolioMfgCost = 0;
@@ -1155,23 +1236,42 @@ const Catalog = {
     const filterKarat = this.getDOM('filterKarat', 'filter-karat')?.value || '';
     const sortVal = this.getDOM('sortVal', 'sort-items')?.value || 'sno-asc';
 
+    // Update desktop Filters button active-count badge & Price view active indicator
+    const filterBadge = document.getElementById('catalog-active-filter-count');
+    if (filterBadge) {
+      let activeCount = 0;
+      if (statusFilter && statusFilter !== 'active') activeCount++;
+      if (filterCat) activeCount++;
+      if (filterKarat) activeCount++;
+      if (sortVal && sortVal !== 'sno-asc') activeCount++;
+      filterBadge.textContent = String(activeCount);
+      filterBadge.classList.toggle('hidden', activeCount === 0);
+    }
+    const priceViewDot = document.getElementById('catalog-price-view-badge');
+    if (priceViewDot) {
+      priceViewDot.classList.toggle('hidden', this.getActiveCustomProfitMargin() === null);
+    }
+
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
     const allItems = this.getAllCatalogItems();
 
-    // Canonical S.No map for active inventory items in the database
-    const activeDbItems = (DBManager.getItems() || []).filter(i => i.status !== 'Sold');
-    activeDbItems.sort((a, b) => {
-      const snoA = (typeof a.sno === 'number' && !isNaN(a.sno) && a.sno > 0) ? a.sno : Infinity;
-      const snoB = (typeof b.sno === 'number' && !isNaN(b.sno) && b.sno > 0) ? b.sno : Infinity;
-      if (snoA !== snoB) return snoA - snoB;
-      const tA = a.createdAt ? new Date(a.createdAt).getTime() : Number(a.id?.split('_')[1] || 0);
-      const tB = b.createdAt ? new Date(b.createdAt).getTime() : Number(b.id?.split('_')[1] || 0);
-      return tA - tB;
-    });
-    const itemSnoMap = new Map();
-    activeDbItems.forEach((it, idx) => {
-      itemSnoMap.set(it.id, it.sno || (idx + 1));
-    });
+    // Canonical S.No map for active inventory items via shared CatalogFilter
+    const itemSnoMap = (typeof window !== 'undefined' && window.CatalogFilter)
+      ? window.CatalogFilter.getSnoMap(DBManager.getItems() || [])
+      : (() => {
+          const activeDbItems = (DBManager.getItems() || []).filter(i => i.status !== 'Sold');
+          activeDbItems.sort((a, b) => {
+            const snoA = (typeof a.sno === 'number' && !isNaN(a.sno) && a.sno > 0) ? a.sno : Infinity;
+            const snoB = (typeof b.sno === 'number' && !isNaN(b.sno) && b.sno > 0) ? b.sno : Infinity;
+            if (snoA !== snoB) return snoA - snoB;
+            const tA = a.createdAt ? new Date(a.createdAt).getTime() : Number(a.id?.split('_')[1] || 0);
+            const tB = b.createdAt ? new Date(b.createdAt).getTime() : Number(b.id?.split('_')[1] || 0);
+            return tA - tB;
+          });
+          const m = new Map();
+          activeDbItems.forEach((it, idx) => m.set(it.id, it.sno || (idx + 1)));
+          return m;
+        })();
 
     // Filter Items
     let filtered = allItems.filter(item => {
@@ -1255,6 +1355,29 @@ const Catalog = {
       gridContainer.style.minHeight = '';
       gridContainer.classList.add('hidden');
       emptyState.classList.remove('hidden');
+      const hasActiveFilters = Boolean(query || filterCat || filterKarat || (statusFilter && statusFilter !== 'active'));
+      const hasAnyItems = allItems.length > 0;
+      const titleEl = emptyState.querySelector('h3');
+      const descEl = emptyState.querySelector('p');
+      let resetBtn = emptyState.querySelector('.btn-empty-reset-filters');
+      if (hasAnyItems && hasActiveFilters) {
+        if (titleEl) titleEl.textContent = 'No pieces match your filters';
+        if (descEl) descEl.textContent = 'Try adjusting your search or clearing the active filters.';
+        if (!resetBtn) {
+          resetBtn = document.createElement('button');
+          resetBtn.type = 'button';
+          resetBtn.className = 'btn btn-secondary btn-empty-reset-filters';
+          resetBtn.style.marginTop = '10px';
+          resetBtn.textContent = 'Reset Filters';
+          resetBtn.addEventListener('click', () => this.clearFilters());
+          emptyState.appendChild(resetBtn);
+        }
+        resetBtn.classList.remove('hidden');
+      } else {
+        if (titleEl) titleEl.textContent = 'Your Catalog is Empty';
+        if (descEl) descEl.textContent = 'Start by adding your first luxury jewelry piece using the button above.';
+        if (resetBtn) resetBtn.classList.add('hidden');
+      }
       return;
     }
 
@@ -1368,15 +1491,15 @@ const Catalog = {
     const card = document.createElement('div');
     card.setAttribute('data-id', item.id);
 
-    const status = item.status || 'In Stock';
+    const normStatus = this.normalizeItemStatus(item.status);
     let statusClass = 'stock';
     let statusLabel = 'In Stock';
     let cardStatusClass = '';
-    if (status === 'On Memo' || status === 'Issued') {
+    if (normStatus === 'Issued') {
       statusClass = 'issued';
-      statusLabel = 'Issued';
+      statusLabel = 'On Memo';
       cardStatusClass = 'issued';
-    } else if (status === 'Sold') {
+    } else if (normStatus === 'Sold') {
       statusClass = 'sold';
       statusLabel = 'Sold';
       cardStatusClass = 'sold';
@@ -1483,36 +1606,45 @@ const Catalog = {
             <div class="specs-line specs-pl margin-data" style="margin-bottom:0;"><strong>P/L:</strong> ${plFormatted}</div>
           </div>
           <div class="product-actions" data-client-hide>
-            <button type="button" class="btn btn-secondary btn-small btn-edit" title="Edit details">Edit</button>
-            <button type="button" class="btn btn-danger btn-small btn-delete" title="Delete piece">Delete</button>
+            ${normStatus === 'Sold'
+              ? `<button type="button" class="btn btn-secondary btn-small btn-view-sold" title="View piece details">Details</button>`
+              : `<button type="button" class="btn btn-secondary btn-small btn-edit" title="Edit details">Edit</button>
+                 <button type="button" class="btn btn-danger btn-small btn-delete" title="Delete piece">Delete</button>`
+            }
           </div>
         </div>
       </div>
     `;
 
-    // Event Wire up - tap card to view details
+    // Event Wire up - tap card (including image) to view details once
     card.addEventListener('click', (e) => {
       if (e.target.closest('button, input, label, a, .catalog-select-label')) return;
       App.openJewelryDetailModal(item);
     });
 
-    const imgBox = card.querySelector('.product-img-box');
-    if (imgBox) {
-      imgBox.addEventListener('click', () => {
-        App.openJewelryDetailModal(item);
+    const editBtn = card.querySelector('.btn-edit');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
+        document.getElementById('jewelry-modal-title').textContent = "Edit Jewelry Piece";
+        const canonicalItem = (DBManager.getItems() || []).find(i => i.id === item.id) || item;
+        UI.loadItemIntoForm(canonicalItem);
+        UI.openModal('modal-jewelry-item');
       });
     }
 
-    card.querySelector('.btn-edit').addEventListener('click', () => {
-      document.getElementById('jewelry-modal-title').textContent = "Edit Jewelry Piece";
-      const canonicalItem = (DBManager.getItems() || []).find(i => i.id === item.id) || item;
-      UI.loadItemIntoForm(canonicalItem);
-      UI.openModal('modal-jewelry-item');
-    });
+    const deleteBtn = card.querySelector('.btn-delete');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', () => {
+        this.handleDeleteItem(item);
+      });
+    }
 
-    card.querySelector('.btn-delete').addEventListener('click', () => {
-      this.handleDeleteItem(item);
-    });
+    const viewSoldBtn = card.querySelector('.btn-view-sold');
+    if (viewSoldBtn) {
+      viewSoldBtn.addEventListener('click', () => {
+        App.openJewelryDetailModal(item);
+      });
+    }
 
     const checkbox = card.querySelector('.catalog-item-select');
     if (checkbox) {
@@ -1843,6 +1975,19 @@ const Catalog = {
                 gridContainer.classList.add('hidden');
                 if (emptyState) emptyState.classList.remove('hidden');
               }
+              // Refresh S.No badges in place on remaining cards so serial numbers stay contiguous without scroll jump
+              if (gridContainer) {
+                const liveItems = DBManager.getItems() || [];
+                const snoLookup = new Map(liveItems.map(it => [String(it.id), it.sno]));
+                gridContainer.querySelectorAll('.product-card[data-id]').forEach(c => {
+                  const newSno = snoLookup.get(String(c.getAttribute('data-id')));
+                  const badge = c.querySelector('.product-sno-badge');
+                  if (badge && newSno) {
+                    badge.textContent = `S.No: ${newSno}`;
+                    badge.title = `Serial Number #${newSno}`;
+                  }
+                });
+              }
               this.updateBulkSelectionUI(this.currentFilteredItems || []);
             }, 280);
           } else {
@@ -1902,7 +2047,10 @@ const Catalog = {
 
     const searchInput = document.getElementById('jewelry-print-search-text');
     if (searchInput) {
-      searchInput.addEventListener('input', () => this.populatePrintItemsChecklist());
+      const debouncedPrintFilter = (window.UI && typeof UI.debounce === 'function')
+        ? UI.debounce(() => this.populatePrintItemsChecklist(), 180)
+        : () => this.populatePrintItemsChecklist();
+      searchInput.addEventListener('input', debouncedPrintFilter);
     }
 
     const btnAll = document.getElementById('btn-jewelry-print-select-all');
@@ -1929,6 +2077,28 @@ const Catalog = {
     if (btnExcelSubmit) {
       btnExcelSubmit.addEventListener('click', () => this.exportFromSelection());
     }
+
+    // Export Format Toggle (PDF Report vs Excel Workbook — shows Divisor ONLY in Excel mode & 1 submit button)
+    const btnFmtPdf = document.getElementById('btn-export-format-pdf');
+    const btnFmtExcel = document.getElementById('btn-export-format-excel');
+    const excelDivisorRow = document.getElementById('jewelry-export-excel-divisor-row');
+    const setExportFormat = (fmt) => {
+      const isExcel = fmt === 'excel';
+      if (btnFmtPdf) {
+        btnFmtPdf.classList.toggle('active', !isExcel);
+        btnFmtPdf.setAttribute('aria-selected', String(!isExcel));
+      }
+      if (btnFmtExcel) {
+        btnFmtExcel.classList.toggle('active', isExcel);
+        btnFmtExcel.setAttribute('aria-selected', String(isExcel));
+      }
+      if (excelDivisorRow) excelDivisorRow.classList.toggle('hidden', !isExcel);
+      if (btnSubmit) btnSubmit.classList.toggle('hidden', isExcel);
+      if (btnExcelSubmit) btnExcelSubmit.classList.toggle('hidden', !isExcel);
+    };
+    if (btnFmtPdf) btnFmtPdf.addEventListener('click', () => setExportFormat('pdf'));
+    if (btnFmtExcel) btnFmtExcel.addEventListener('click', () => setExportFormat('excel'));
+    this._setExportFormat = setExportFormat;
 
     const multSelect = document.getElementById('jewelry-export-price-multiplier');
     const multCustom = document.getElementById('jewelry-export-price-multiplier-custom');
@@ -2097,10 +2267,12 @@ const Catalog = {
     const evalOptions = hasCustomProfit ? { profitPercentage: Number(customProfitPct) } : undefined;
 
     return items.map(item => {
-      // Evaluate item with authentic unmultiplied gold rate and real component costs
+      // Evaluate item with authentic unmultiplied gold rate and real component costs (unified via Pricing service)
       const evaluation = Calc.evaluateItem(item, rate, undefined, evalOptions);
       const defaultEvaluation = hasCustomProfit ? Calc.evaluateItem(item, rate) : evaluation;
-      const standardSellingPrice = Number(item.sellingPrice || defaultEvaluation.sellingPrice || defaultEvaluation.marketCostPrice || 0);
+      const standardSellingPrice = (typeof window !== 'undefined' && window.Pricing)
+        ? window.Pricing.getSellingPrice(item, { goldRate: rate })
+        : Number(defaultEvaluation.sellingPrice || defaultEvaluation.marketCostPrice || item.sellingPrice || 0);
       const baseSellingPrice = hasCustomProfit
         ? Number(evaluation.sellingPrice || 0)
         : standardSellingPrice;
@@ -2125,16 +2297,62 @@ const Catalog = {
     });
   },
 
+  getStatusScopedPrintItems(statusOverride = null) {
+    const selectedStatus = statusOverride !== null
+      ? statusOverride
+      : ((document.getElementById('jewelry-print-select-status') || {}).value || 'active');
+    const allItems = this.getAllCatalogItems();
+    return allItems.filter(item => {
+      const norm = this.normalizeItemStatus(item.status);
+      if ((selectedStatus === 'active' || !selectedStatus) && norm === 'Sold') return false;
+      if (selectedStatus === 'In Stock' && norm !== 'In Stock') return false;
+      if (selectedStatus === 'Issued' && norm !== 'Issued') return false;
+      if (selectedStatus === 'Sold' && norm !== 'Sold') return false;
+      return true;
+    });
+  },
+
+  getFilteredPrintItems() {
+    const statusItems = this.getStatusScopedPrintItems();
+    const selectedCategory = (document.getElementById('jewelry-print-select-category') || {}).value || '';
+    const selectedKarat = (document.getElementById('jewelry-print-select-karat') || {}).value || '';
+    const searchText = (document.getElementById('jewelry-print-search-text')?.value || '').toLowerCase().trim();
+    const allItems = this.getAllCatalogItems();
+
+    return statusItems.filter(item => {
+      const matchesCat = this.itemMatchesCategory(item.category, selectedCategory);
+      const matchesKarat = this.itemMatchesKarat(item, selectedKarat);
+      const matchesSearch = !searchText || (
+        (item.name || '').toLowerCase().includes(searchText) ||
+        (item.sku || '').toLowerCase().includes(searchText) ||
+        (item.category || '').toLowerCase().includes(searchText) ||
+        String(item.sno || this.getItemSno(item, allItems)).includes(searchText)
+      );
+      return matchesCat && matchesKarat && matchesSearch;
+    });
+  },
+
   updatePrintSelectedCountBadge() {
     const badge = document.getElementById('jewelry-print-selected-badge');
-    const count = this.printSelectedItemIds ? this.printSelectedItemIds.size : 0;
+    const visibleItems = this.getFilteredPrintItems();
+    const visibleIds = new Set(visibleItems.map(i => i.id));
+    const selSet = this.printSelectedItemIds || new Set();
+    let visibleSelected = 0;
+    let hiddenSelected = 0;
+    selSet.forEach(id => {
+      if (visibleIds.has(id)) visibleSelected++;
+      else hiddenSelected++;
+    });
     if (badge) {
-      badge.textContent = `${count} selected`;
+      badge.textContent = hiddenSelected > 0
+        ? `${visibleSelected} visible selected (${hiddenSelected} hidden by filter)`
+        : `${visibleSelected} selected`;
     }
-    const allItems = this.getAllCatalogItems();
+    const statusItems = this.getStatusScopedPrintItems();
+    const statusSelectedCount = statusItems.filter(i => selSet.has(i.id)).length;
     const btnAllGlobal = document.getElementById('btn-jewelry-print-select-all-global');
     if (btnAllGlobal) {
-      const allSelected = allItems.length > 0 && count >= allItems.length;
+      const allSelected = statusItems.length > 0 && statusSelectedCount >= statusItems.length;
       btnAllGlobal.textContent = allSelected ? 'Clear All' : 'Select All';
     }
   },
@@ -2286,34 +2504,12 @@ const Catalog = {
     if (!container) return;
     container.innerHTML = '';
 
-    const selectedStatus = (document.getElementById('jewelry-print-select-status') || {}).value || 'active';
-    const selectedCategory = (document.getElementById('jewelry-print-select-category') || {}).value || '';
-    const selectedKarat = (document.getElementById('jewelry-print-select-karat') || {}).value || '';
-    const searchText = (document.getElementById('jewelry-print-search-text')?.value || '').toLowerCase().trim();
-
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
     const multiplier = this.getPrintMultiplier();
     const customProfitPct = this.getPrintCustomProfitMargin();
     const allItems = this.getAllCatalogItems();
 
-    const filtered = allItems.filter(item => {
-      // Status filtering: default to active (excludes sold pieces) for client reports
-      if ((selectedStatus === 'active' || !selectedStatus) && item.status === 'Sold') return false;
-      if (selectedStatus === 'In Stock' && item.status && item.status !== 'In Stock') return false;
-      if (selectedStatus === 'Issued' && item.status !== 'On Memo' && item.status !== 'Issued') return false;
-      if (selectedStatus === 'Sold' && item.status !== 'Sold') return false;
-      // if selectedStatus === 'all', include both active and sold items
-
-      const matchesCat = !selectedCategory || item.category === selectedCategory;
-      const matchesKarat = this.itemMatchesKarat(item, selectedKarat);
-      const matchesSearch = !searchText || (
-        (item.name || '').toLowerCase().includes(searchText) ||
-        (item.sku || '').toLowerCase().includes(searchText) ||
-        (item.category || '').toLowerCase().includes(searchText) ||
-        String(item.sno || this.getItemSno(item, allItems)).includes(searchText)
-      );
-      return matchesCat && matchesKarat && matchesSearch;
-    });
+    const filtered = this.getFilteredPrintItems();
 
     // Sort by S.No ascending
     filtered.sort((a, b) => {
@@ -2333,13 +2529,13 @@ const Catalog = {
       const evaluatedItem = this.applyMultiplierToItems([item], goldRate, multiplier, customProfitPct)[0];
       const evaluation = evaluatedItem.evaluation;
 
-      const status = item.status || 'In Stock';
+      const normStatus = this.normalizeItemStatus(item.status);
       let statusClass = 'stock';
       let statusLabel = 'In Stock';
-      if (status === 'On Memo' || status === 'Issued') {
+      if (normStatus === 'Issued') {
         statusClass = 'issued';
-        statusLabel = 'Issued';
-      } else if (status === 'Sold') {
+        statusLabel = 'On Memo';
+      } else if (normStatus === 'Sold') {
         statusClass = 'sold';
         statusLabel = 'Sold';
       }
@@ -2447,26 +2643,14 @@ const Catalog = {
 
   toggleAllPrintItemsGlobal() {
     if (!this.printSelectedItemIds) this.printSelectedItemIds = new Set();
-    const allItems = this.getAllCatalogItems();
-    const allSelected = allItems.length > 0 && this.printSelectedItemIds.size >= allItems.length;
+    const statusItems = this.getStatusScopedPrintItems();
+    const selectedInStatus = statusItems.filter(i => this.printSelectedItemIds.has(i.id)).length;
+    const allSelected = statusItems.length > 0 && selectedInStatus >= statusItems.length;
     if (allSelected) {
       this.printSelectedItemIds.clear();
     } else {
-      const statusSel = document.getElementById('jewelry-print-select-status')?.value || 'active';
-      allItems.forEach(item => {
-        if (statusSel === 'Sold') {
-          if (item.status === 'Sold') this.printSelectedItemIds.add(item.id);
-        } else if (statusSel === 'In Stock') {
-          if (item.status === 'In Stock' || !item.status) this.printSelectedItemIds.add(item.id);
-        } else if (statusSel === 'Issued') {
-          if (item.status === 'Issued' || item.status === 'On Memo') this.printSelectedItemIds.add(item.id);
-        } else if (statusSel === 'all') {
-          this.printSelectedItemIds.add(item.id);
-        } else {
-          // active: exclude sold
-          if (item.status !== 'Sold') this.printSelectedItemIds.add(item.id);
-        }
-      });
+      this.printSelectedItemIds.clear();
+      statusItems.forEach(item => this.printSelectedItemIds.add(item.id));
     }
     this.populatePrintItemsChecklist();
   },
@@ -2480,11 +2664,12 @@ const Catalog = {
     const multiplier = this.getPrintMultiplier();
     const customProfitPct = this.getPrintCustomProfitMargin();
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
-    const allItems = this.getAllCatalogItems();
-    const selectedItems = allItems.filter(item => this.printSelectedItemIds.has(item.id));
+    // Strictly export intersection of selected items and currently visible filtered items
+    const visibleItems = this.getFilteredPrintItems();
+    const selectedItems = visibleItems.filter(item => this.printSelectedItemIds.has(item.id));
 
     if (selectedItems.length === 0) {
-      UI.showToast("No matching items found for the current selection.", true);
+      UI.showToast("No selected items are visible under the current filters.", true);
       return;
     }
 
@@ -3013,11 +3198,12 @@ const Catalog = {
     const multiplier = this.getPrintMultiplier();
     const customProfitPct = this.getPrintCustomProfitMargin();
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
-    const allItems = this.getAllCatalogItems();
-    const selectedItems = allItems.filter(item => this.printSelectedItemIds.has(item.id));
+    // Strictly export intersection of selected items and currently visible filtered items
+    const visibleItems = this.getFilteredPrintItems();
+    const selectedItems = visibleItems.filter(item => this.printSelectedItemIds.has(item.id));
 
     if (selectedItems.length === 0) {
-      UI.showToast("No matching items found for the current selection.", true);
+      UI.showToast("No selected items are visible under the current filters.", true);
       return;
     }
 
@@ -4195,6 +4381,12 @@ const Catalog = {
     if (shareBtn) {
       shareBtn.disabled = (selectedCount === 0);
     }
+
+    // Reveal sticky bottom selection bar ONLY while 1+ items are selected
+    const selectionBar = document.getElementById('catalog-selection-bar');
+    if (selectionBar) {
+      selectionBar.classList.toggle('hidden', selectedCount === 0);
+    }
   },
 
   handleSendSelectedToMemo() {
@@ -4207,23 +4399,49 @@ const Catalog = {
     const allItems = this.getAllCatalogItems();
     const selectedItems = allItems.filter(i => this.selectedItemIds.has(i.id));
 
-    // Check if any selected items are already Sold
-    const soldItems = selectedItems.filter(i => i.status === 'Sold');
-    if (soldItems.length > 0) {
-      const soldSkus = soldItems.map(i => i.sku || 'N/A').slice(0, 3).join(', ') + (soldItems.length > 3 ? '...' : '');
-      UI.showToast(`Cannot issue to memo: ${soldItems.length} selected piece(s) (${soldSkus}) are already SOLD.`, true);
+    const availableItems = selectedItems.filter(i => this.normalizeItemStatus(i.status) === 'In Stock');
+    const unavailableItems = selectedItems.filter(i => this.normalizeItemStatus(i.status) !== 'In Stock');
+
+    if (availableItems.length === 0) {
+      const skus = unavailableItems.map(i => i.sku || 'N/A').slice(0, 3).join(', ') + (unavailableItems.length > 3 ? '...' : '');
+      UI.showToast(`Cannot issue to memo: selected piece(s) (${skus}) are already sold or out on memo.`, true);
       return;
     }
 
-    // Check if any selected items are already Issued on memo
-    const issuedItems = selectedItems.filter(i => i.status === 'Issued' || i.status === 'On Memo');
-    if (issuedItems.length > 0) {
-      const issuedSkus = issuedItems.map(i => i.sku || 'N/A').slice(0, 3).join(', ') + (issuedItems.length > 3 ? '...' : '');
-      UI.showToast(`Cannot issue to memo: ${issuedItems.length} selected piece(s) (${issuedSkus}) are already out on memo.`, true);
+    const sendDirectlyToMemoDraft = (itemsToDraft) => {
+      const goldRate = Number(DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0);
+      const activeCustomProfit = this.getActiveCustomProfitMargin();
+      const memoEvalOptions = activeCustomProfit !== null ? { profitPercentage: activeCustomProfit } : undefined;
+      const draftItems = itemsToDraft.map(item => {
+        const evalItem = Calc.evaluateItem(item, goldRate, undefined, memoEvalOptions);
+        const itemCopy = JSON.parse(JSON.stringify(item));
+        itemCopy._memoSellingPrice = Math.round(evalItem ? evalItem.sellingPrice : 0);
+        return itemCopy;
+      });
+
+      this.selectedItemIds.clear();
+      this.updateBulkSelectionUI(this.getAllCatalogItems());
+      this.renderCatalogGrid();
+
+      if (window.JewelryMemoController && typeof window.JewelryMemoController.openCreateMemoWithItems === 'function') {
+        window.JewelryMemoController.openCreateMemoWithItems(draftItems);
+      } else {
+        UI.showToast("Jewelry Memo Controller not available.", true);
+      }
+    };
+
+    if (unavailableItems.length > 0) {
+      const skippedSkus = unavailableItems.map(i => i.sku || 'N/A').slice(0, 4).join(', ') + (unavailableItems.length > 4 ? '...' : '');
+      UI.confirm(
+        `${unavailableItems.length} selected piece(s) (${skippedSkus}) are sold or already on memo.\n\nSkip them and continue issuing the ${availableItems.length} available piece(s)?`,
+        () => sendDirectlyToMemoDraft(availableItems),
+        { title: 'Skip Unavailable Pieces?', confirmText: `Continue (${availableItems.length})`, cancelText: 'Cancel' }
+      );
       return;
     }
 
-    this.openCatalogSendToMemoModal(selectedItems);
+    // Open Create Memo directly with prefilled, inline-editable prices (no redundant quote-price intermediate modal)
+    sendDirectlyToMemoDraft(availableItems);
   },
 
   openCatalogSendToMemoModal(items) {
@@ -4305,7 +4523,7 @@ const Catalog = {
 
           const priceInp = tr.querySelector('.catalog-memo-quoted-price');
           const quotedVal = priceInp ? parseFloat(priceInp.value) : NaN;
-          const evalItem = Calc.evaluateItem(originalItem, goldRate);
+          const evalItem = Calc.evaluateItem(originalItem, goldRate, undefined, memoEvalOptions);
           const stockPrice = Math.round(evalItem ? evalItem.sellingPrice : 0);
 
           const itemCopy = JSON.parse(JSON.stringify(originalItem));
@@ -5592,12 +5810,13 @@ const Catalog = {
       UI.showToast(`Excluded ${excluded} previously sold piece${excluded > 1 ? 's' : ''} from client presentation.`);
     }
 
-    // Calculate evaluations for each item
-    selectedItems.forEach(item => {
-      item.evaluation = Calc.evaluateItem(item, goldRate);
-    });
+    // Map to shallow copies so live DBManager items are never mutated with transient evaluation fields
+    const previewCopies = selectedItems.map(item => ({
+      ...item,
+      evaluation: Calc.evaluateItem(item, goldRate)
+    }));
 
-    this.presentationPreviewItems = selectedItems;
+    this.presentationPreviewItems = previewCopies;
     this.slideshowState.items = [];
 
     // Inherit active Catalog Custom Profit % (Excluding Emeralds) if turned on
@@ -5655,12 +5874,13 @@ const Catalog = {
     const customProfitPct = (Number.isFinite(parsedProfit) && parsedProfit >= 0) ? parsedProfit : 40.0;
     const theme = document.getElementById('presentation-theme').value;
 
-    selectedItems.forEach(item => {
-      item.evaluation = Calc.evaluateItem(item, goldRate);
-    });
+    const slideItems = selectedItems.map(item => ({
+      ...item,
+      evaluation: Calc.evaluateItem(item, goldRate)
+    }));
 
     this.slideshowState = {
-      items: selectedItems,
+      items: slideItems,
       currentIndex: 0,
       title,
       priceMode,
