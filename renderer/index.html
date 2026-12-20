@@ -180,7 +180,7 @@
 
       <p class="startup-desc" style="margin-bottom: 25px;">
         Cloud Catalog: <strong id="launcher-db-path-text"
-          style="color: var(--emerald-green, #2ecc71);">Synchronized (your-firebase-project)</strong><br>
+          style="color: var(--emerald-green, #2ecc71);">Synchronized (mava-gems-ios)</strong><br>
         Select a dedicated application suite below to view inventory.
       </p>
 
@@ -317,11 +317,11 @@
           </svg>
         </button>
         <div class="cloud-header-status-wrapper" data-client-hide>
-          <div class="cloud-header-status" id="vault-info-container" title="Cloud Catalog Active (Firestore: your-firebase-project) — Click for diagnostics & quick sync">
+          <div class="cloud-header-status" id="vault-info-container" title="Cloud Catalog Active (Firestore: mava-gems-ios) — Click for diagnostics & quick sync">
             <span class="cloud-pulse-dot" id="cloud-header-dot"></span>
             <span class="cloud-header-title">Cloud: <span class="cloud-highlight" id="cloud-header-status-text">Live</span></span>
             <span class="cloud-pending-badge hidden" id="cloud-header-pending-count" title="Pending offline changes">0</span>
-            <input type="hidden" id="active-vault-input" value="Cloud Firestore (your-firebase-project)">
+            <input type="hidden" id="active-vault-input" value="Cloud Firestore (mava-gems-ios)">
             <button type="button" id="btn-browse-vault" style="display: none;" aria-hidden="true"></button>
           </div>
 
@@ -340,7 +340,7 @@
             <div class="cloud-popover-body">
               <div class="cloud-popover-stat-row">
                 <span class="cloud-popover-label">Database</span>
-                <span class="cloud-popover-value" id="cloud-popover-project">your-firebase-project</span>
+                <span class="cloud-popover-value" id="cloud-popover-project">mava-gems-ios</span>
               </div>
               <div class="cloud-popover-stat-row">
                 <span class="cloud-popover-label">Latency</span>
@@ -2253,7 +2253,7 @@
               <div class="settings-info-box" style="margin: 10px 0;">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                   <span class="label">CLOUD PROJECT:</span>
-                  <span class="value code" id="cloud-sync-project-display">your-firebase-project</span>
+                  <span class="value code" id="cloud-sync-project-display">mava-gems-ios</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                   <span class="label">NETWORK LATENCY:</span>
@@ -2442,22 +2442,22 @@
 
         <div class="input-group">
           <label for="cloud-config-project-id">Firebase Project ID</label>
-          <input type="text" id="cloud-config-project-id" placeholder="e.g. your-firebase-project" value="your-firebase-project">
+          <input type="text" id="cloud-config-project-id" placeholder="e.g. mava-gems-ios" value="mava-gems-ios">
         </div>
 
         <div class="input-group">
           <label for="cloud-config-api-key">Firebase Web API Key</label>
-          <input type="password" id="cloud-config-api-key" placeholder="AIzaSy..." value="">
+          <input type="password" id="cloud-config-api-key" placeholder="AIzaSy..." value="AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc">
         </div>
 
         <div class="input-group">
           <label for="cloud-config-prefix">Collection Namespace Prefix</label>
-          <input type="text" id="cloud-config-prefix" placeholder="jewel_catalog" value="jewel_catalog">
+          <input type="text" id="cloud-config-prefix" placeholder="mava_catalog" value="mava_catalog">
         </div>
 
         <div class="input-group">
           <label for="cloud-config-storage-bucket">Firebase Storage Bucket (Photos)</label>
-          <input type="text" id="cloud-config-storage-bucket" placeholder="your-firebase-project.firebasestorage.app" value="your-firebase-project.firebasestorage.app">
+          <input type="text" id="cloud-config-storage-bucket" placeholder="mava-gems-ios.firebasestorage.app" value="mava-gems-ios.firebasestorage.app">
         </div>
 
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 6px; margin-top: 10px;">

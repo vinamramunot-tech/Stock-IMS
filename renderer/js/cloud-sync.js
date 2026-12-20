@@ -12,11 +12,11 @@
   // Default configuration derived from GoogleService-Info.plist
   const DEFAULT_CONFIG = {
     enabled: true,
-    projectId: 'your-firebase-project',
-    apiKey: '',
-    storageBucket: 'your-firebase-project.firebasestorage.app',
+    projectId: 'mava-gems-ios',
+    apiKey: 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+    storageBucket: 'mava-gems-ios.firebasestorage.app',
     databaseId: '(default)',
-    collectionPrefix: 'jewel_catalog',
+    collectionPrefix: 'mava_catalog',
     autoSyncIntervalMs: 15000, // 15 seconds fast active sync
     fastWatchIntervalMs: 3000, // 3 seconds ultra-lightweight (~200B) change-signal watch
     fastWatchEnabled: true,
@@ -352,7 +352,27 @@
           const saved = localStorage.getItem('jv_cloud_sync_config');
           if (saved) {
             const parsed = JSON.parse(saved);
-            this.config = { ...DEFAULT_CONFIG, ...parsed };
+            // Auto-migrate stale placeholder config so devices immediately connect to mava-gems-ios
+            const isPlaceholder = !parsed || !parsed.projectId || parsed.projectId === 'your-firebase-project';
+            if (isPlaceholder) {
+              this.config = {
+                ...DEFAULT_CONFIG,
+                ...parsed,
+                projectId: DEFAULT_CONFIG.projectId,
+                apiKey: parsed && parsed.apiKey ? parsed.apiKey : DEFAULT_CONFIG.apiKey,
+                storageBucket: DEFAULT_CONFIG.storageBucket,
+                collectionPrefix: (!parsed || !parsed.collectionPrefix || parsed.collectionPrefix === 'jewel_catalog')
+                  ? DEFAULT_CONFIG.collectionPrefix
+                  : parsed.collectionPrefix
+              };
+              try { localStorage.setItem('jv_cloud_sync_config', JSON.stringify(this.config)); } catch (_) {}
+            } else {
+              this.config = {
+                ...DEFAULT_CONFIG,
+                ...parsed,
+                apiKey: parsed.apiKey || DEFAULT_CONFIG.apiKey
+              };
+            }
           }
         }
       } catch (e) {

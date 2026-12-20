@@ -601,7 +601,7 @@ const Startup = {
         const settingsPath = document.getElementById('settings-vault-path');
         if (settingsPath) settingsPath.textContent = customPath;
         const launcherDb = document.getElementById('launcher-db-path-text');
-        const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+        const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'mava-gems-ios';
         if (launcherDb) launcherDb.textContent = `Synchronized (${activeProject})`;
         
         UI.showToast("Catalog synchronized successfully!");

@@ -1823,7 +1823,7 @@ const App = {
 
     const dbPathText = document.getElementById('launcher-db-path-text');
     if (dbPathText) {
-      const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+      const activeProject = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'mava-gems-ios';
       dbPathText.textContent = `Synchronized (${activeProject})`;
     }
 

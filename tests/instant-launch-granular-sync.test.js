@@ -136,7 +136,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
 
   await t.test('5. Fast Active Interval: 15s Polling for Low Concurrency Lag', () => {
     assert.equal(CloudSync.config.autoSyncIntervalMs, 15000, 'Auto-sync interval is 15s (sub-minute multi-user sync)');
-    assert.equal(CloudSync.config.storageBucket, 'your-firebase-project.firebasestorage.app', 'Storage bucket configured');
+    assert.equal(CloudSync.config.storageBucket, 'mava-gems-ios.firebasestorage.app', 'Storage bucket configured');
   });
 
   await t.test('6. Canonical Collection Resolution & Granular Settings Saves', async () => {
@@ -145,15 +145,15 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     // 6A: Check key resolution for both short and prefixed names
     const rItems = DBManager._resolveCollectionNames('items');
     assert.equal(rItems.dbKey, 'items');
-    assert.equal(rItems.firestoreCol, 'jewel_catalog_items');
+    assert.equal(rItems.firestoreCol, 'mava_catalog_items');
 
     const rEmeralds = DBManager._resolveCollectionNames('jewel_catalog_emeralds');
     assert.equal(rEmeralds.dbKey, 'emeralds');
-    assert.equal(rEmeralds.firestoreCol, 'jewel_catalog_emeralds');
+    assert.equal(rEmeralds.firestoreCol, 'mava_catalog_emeralds');
 
     const rMemos = DBManager._resolveCollectionNames('memos');
     assert.equal(rMemos.dbKey, 'memos');
-    assert.equal(rMemos.firestoreCol, 'jewel_catalog_emerald_memos');
+    assert.equal(rMemos.firestoreCol, 'mava_catalog_emerald_memos');
 
     // 6B: saveSettings updates local state & stamps updatedAt
     DBManager.database = {
@@ -236,7 +236,7 @@ test('Instant Launch, Granular Writes & Cloud Storage Suite', async (t) => {
     const origFetch = CloudSync._fetchWithTimeout;
     CloudSync.lastSyncTime = '2026-10-20T00:00:00.000Z';
     CloudSync.queryUpdatedDocuments = async (col) => {
-      if (col === 'jewel_catalog_items') {
+      if (col === 'mava_catalog_items') {
         return [{ id: 'item_test_event', sku: 'MG-TEST-EVT', status: 'Sold', updatedAt: '2026-10-21T12:00:00.000Z' }];
       }
       return [];

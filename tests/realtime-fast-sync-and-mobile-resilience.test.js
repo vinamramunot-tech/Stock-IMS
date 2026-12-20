@@ -403,6 +403,19 @@ test('Real-Time Fast-Watch, Pagination, Partial-Failure & iOS Sync Resilience Su
       assert.doesNotMatch(memoJs, /const col = ['"]jewel_catalog_emerald_memos['"]/, 'memo.js uses dynamic collectionPrefix');
       assert.doesNotMatch(jsmJs, /const col = ['"]jewel_catalog_jewel_stone_memos['"]/, 'jewel-stone-memo.js uses dynamic collectionPrefix');
       assert.match(settingsJs, /refreshCloudProjectDisplay/, 'settings.js refreshes project ID labels live after saving config');
+
+      // Stale placeholder saved in localStorage auto-migrates to live mava-gems-ios config
+      mockStorage.set('jv_cloud_sync_config', JSON.stringify({
+        enabled: true,
+        projectId: 'your-firebase-project',
+        apiKey: '',
+        storageBucket: 'your-firebase-project.firebasestorage.app',
+        collectionPrefix: 'jewel_catalog'
+      }));
+      CloudSync.loadConfig();
+      assert.equal(CloudSync.config.projectId, 'mava-gems-ios', 'Placeholder projectId auto-migrates to mava-gems-ios');
+      assert.equal(CloudSync.config.collectionPrefix, 'mava_catalog', 'Placeholder prefix auto-migrates to mava_catalog');
+      assert.ok(CloudSync.config.apiKey.startsWith('AIzaSy'), 'Restores live Firebase API key when saved key was blank');
     } finally {
       CloudSync.stopRealtimeListener();
       if (prevWindow === undefined) delete global.window; else global.window = prevWindow;

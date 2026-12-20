@@ -14,9 +14,9 @@ async function verifyLiveSync() {
   console.log(`======================================================\n`);
 
   CloudSync.init({
-    projectId: 'your-firebase-project',
-    apiKey: process.env.FIREBASE_API_KEY || 'YOUR_FIREBASE_API_KEY',
-    collectionPrefix: 'jewel_catalog'
+    projectId: 'mava-gems-ios',
+    apiKey: process.env.FIREBASE_API_KEY || 'AIzaSyALEzdipzOrS4U0_wAj69UHTSIpIBAhvsc',
+    collectionPrefix: 'mava_catalog'
   });
 
   // Sample database structure mirroring actual Jewel Vault inventory

@@ -339,10 +339,10 @@ const Settings = {
         const inputPrefix = document.getElementById('cloud-config-prefix');
         const chkEnabled = document.getElementById('cloud-config-enabled');
 
-        if (inputProj) inputProj.value = cfg.projectId || '';
+        if (inputProj) inputProj.value = cfg.projectId || 'mava-gems-ios';
         if (inputKey) inputKey.value = cfg.apiKey || '';
-        if (inputBucket) inputBucket.value = cfg.storageBucket || 'your-firebase-project.firebasestorage.app';
-        if (inputPrefix) inputPrefix.value = cfg.collectionPrefix || 'jewel_catalog';
+        if (inputBucket) inputBucket.value = cfg.storageBucket || 'mava-gems-ios.firebasestorage.app';
+        if (inputPrefix) inputPrefix.value = cfg.collectionPrefix || 'mava_catalog';
         if (chkEnabled) chkEnabled.checked = Boolean(cfg.enabled);
 
         UI.openModal('modal-cloud-sync-config');
@@ -359,10 +359,10 @@ const Settings = {
         const inputPrefix = document.getElementById('cloud-config-prefix');
         const chkEnabled = document.getElementById('cloud-config-enabled');
 
-        const nextProject = inputProj ? inputProj.value.trim() : 'your-firebase-project';
+        const nextProject = inputProj ? inputProj.value.trim() : 'mava-gems-ios';
         const nextKey = inputKey ? inputKey.value.trim() : '';
-        const nextBucket = inputBucket ? inputBucket.value.trim() : (nextProject ? `${nextProject}.firebasestorage.app` : 'your-firebase-project.firebasestorage.app');
-        const nextPrefix = (inputPrefix && inputPrefix.value.trim()) ? inputPrefix.value.trim() : 'jewel_catalog';
+        const nextBucket = inputBucket ? inputBucket.value.trim() : (nextProject ? `${nextProject}.firebasestorage.app` : 'mava-gems-ios.firebasestorage.app');
+        const nextPrefix = (inputPrefix && inputPrefix.value.trim()) ? inputPrefix.value.trim() : 'mava_catalog';
         const nextEnabled = chkEnabled ? chkEnabled.checked : true;
 
         window.CloudSync.saveConfig({
@@ -414,7 +414,7 @@ const Settings = {
 
         const testProject = (inputProj ? inputProj.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.projectId) || '';
         const testKey = (inputKey ? inputKey.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.apiKey) || '';
-        const testPrefix = (inputPrefix ? inputPrefix.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'jewel_catalog';
+        const testPrefix = (inputPrefix ? inputPrefix.value.trim() : '') || (window.CloudSync.config && window.CloudSync.config.collectionPrefix) || 'mava_catalog';
 
         if (!testProject || testProject === 'your-firebase-project') {
           UI.showToast("Please enter your actual Firebase Project ID before testing.", true);
@@ -540,7 +540,7 @@ const Settings = {
    * Keep header, popover, launcher, and Settings project labels in sync with CloudSync.config
    */
   refreshCloudProjectDisplay() {
-    const projectId = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'your-firebase-project';
+    const projectId = (window.CloudSync && window.CloudSync.config && window.CloudSync.config.projectId) || 'mava-gems-ios';
     const settingsProjEl = document.getElementById('cloud-sync-project-display');
     if (settingsProjEl) settingsProjEl.textContent = projectId;
     const popoverProjEl = document.getElementById('cloud-popover-project');
