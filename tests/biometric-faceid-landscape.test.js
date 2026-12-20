@@ -102,7 +102,6 @@ test('Face ID Biometric Security & Landscape Orientation Integrity Tests', async
   // =========================================================================
   await suite.test('8. Landscape CSS compacts modals, command palette, and tables', () => {
     assert.match(customCss, /\.command-palette-results\s*\{[^}]*max-height:\s*160px\s*!important/, 'Command palette results must be compact in landscape (max-height <= 160px)');
-    assert.match(customCss, /\.wa-message-preview-box\s*\{[^}]*max-height:\s*100px\s*!important/, 'WhatsApp preview box must be compact in landscape (max-height <= 100px)');
     assert.match(customCss, /#merge-pudias-checklist-container\s*\{[^}]*max-height:\s*110px\s*!important/, 'Merge checklist must be compact in landscape (max-height <= 110px)');
     assert.match(customCss, /\.logs-table\s+th,\s*\.logs-table\s+td\s*\{[^}]*padding:\s*7px\s+10px\s*!important/, 'Data tables must use dense padding in landscape to prevent vertical overflow');
     assert.match(customCss, /\.biometric-lock-card\s*\{[^}]*max-width:\s*480px\s*!important/, 'Biometric lock screen card must adapt cleanly in landscape');

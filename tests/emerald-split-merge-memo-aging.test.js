@@ -59,37 +59,13 @@ test('Option 3 & Option 4: Emerald Pudia Splitting/Merging & B2B Memo Aging Work
   });
 
   // =========================================================================
-  // 2. OPTION 4: 1-TAP WHATSAPP BROKER REMINDERS
+  // 2. WHATSAPP REMINDER REMOVAL VERIFICATION
   // =========================================================================
-  await suite.test('2. WhatsApp Broker Reminders: Phone Formatting & Direct Link Generation', () => {
-    // Phone cleaner logic matching UI.openWhatsAppReminderModal
-    function cleanWhatsAppPhone(rawPhone) {
-      let clean = (rawPhone || '').replace(/[^0-9]/g, '');
-      if (clean.length === 10) {
-        clean = '91' + clean;
-      }
-      return clean;
-    }
-
-    assert.equal(cleanWhatsAppPhone('9829012345'), '919829012345', '10-digit Indian phone gets 91 prefixed');
-    assert.equal(cleanWhatsAppPhone('+91 98290 12345'), '919829012345', 'Formatted number stripped cleanly');
-    assert.equal(cleanWhatsAppPhone('14155552671'), '14155552671', 'US/international numbers keep exact digits');
-
-    // WhatsApp URL generation
-    function buildWhatsAppUrl(phone, msg) {
-      return `https://api.whatsapp.com/send?phone=${cleanWhatsAppPhone(phone)}&text=${encodeURIComponent(msg)}`;
-    }
-
-    const testMsg = "Namaste Brokerji, Kindly return emerald parcel #9A.";
-    const url = buildWhatsAppUrl('9829012345', testMsg);
-    assert.ok(url.startsWith('https://api.whatsapp.com/send?phone=919829012345&text='), 'Valid WhatsApp API deep link');
-    assert.ok(url.includes(encodeURIComponent("emerald parcel #9A")), 'Message text properly percent-encoded');
-
-    // Verify UI helper and modal in source files
-    assert.match(uiJs, /openWhatsAppReminderModal/, 'ui.js must export openWhatsAppReminderModal');
-    assert.match(memoJs, /openWhatsAppReminder\s*\(/, 'memo.js must implement openWhatsAppReminder');
-    assert.match(jewelryMemoJs, /openWhatsAppReminder\s*\(/, 'jewelry-memo.js must implement openWhatsAppReminder');
-    assert.match(html, /id="modal-whatsapp-reminder"/, 'index.html must have #modal-whatsapp-reminder modal');
+  await suite.test('2. WhatsApp Reminder Feature Removed Cleanly Across HTML and Memo Controllers', () => {
+    assert.doesNotMatch(uiJs, /openWhatsAppReminderModal/, 'ui.js must not contain openWhatsAppReminderModal');
+    assert.doesNotMatch(memoJs, /openWhatsAppReminder\s*\(/, 'memo.js must not contain openWhatsAppReminder');
+    assert.doesNotMatch(jewelryMemoJs, /openWhatsAppReminder\s*\(/, 'jewelry-memo.js must not contain openWhatsAppReminder');
+    assert.doesNotMatch(html, /id="modal-whatsapp-reminder"/, 'index.html must not contain #modal-whatsapp-reminder');
   });
 
   // =========================================================================
@@ -217,10 +193,9 @@ test('Option 3 & Option 4: Emerald Pudia Splitting/Merging & B2B Memo Aging Work
   // =========================================================================
   // 6. CSS LUXURY STYLING & INTEGRITY AUDIT
   // =========================================================================
-  await suite.test('6. CSS Integrity: Badges for Overdue, Due Soon, Active Memo & Modal Previews', () => {
+  await suite.test('6. CSS Integrity: Badges for Overdue, Due Soon & Active Memo', () => {
     assert.match(css, /\.badge-overdue\s*\{[^}]*color:\s*#eb5757/, 'badge-overdue has high-contrast danger alert styling');
     assert.match(css, /\.badge-due-soon\s*\{[^}]*color:\s*#f2994a/, 'badge-due-soon has warning amber styling');
     assert.match(css, /\.badge-active-memo\s*\{[^}]*color:\s*#27ae60/, 'badge-active-memo has active green styling');
-    assert.match(css, /\.wa-message-preview-box\s*\{[^}]*white-space:\s*pre-wrap/, 'wa-message-preview-box preserves whatsapp formatting');
   });
 });
