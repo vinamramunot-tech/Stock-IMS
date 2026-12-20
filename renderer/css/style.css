@@ -20,8 +20,16 @@
   /* Stark Black Outlines */
   --border-light: #E0E0E0;
   /* Crisp Light Grey Outlines */
+  --border-medium: #C4C4C8;
+  /* Visible Mid-Grey Track & Divider */
   --border-gold: #CCCCCC;
   /* Medium Grey Accent Lines */
+
+  --bg-header-glass: rgba(255, 255, 255, 0.92);
+  --bg-nav-glass: rgba(255, 255, 255, 0.95);
+  --bg-subtle-pill: rgba(0, 0, 0, 0.04);
+  --sheet-grabber: rgba(0, 0, 0, 0.22);
+  --nav-active-icon: #FFFFFF;
 
   --gold-accent: #000000;
   /* Black Accents */
@@ -66,8 +74,16 @@
     /* Stark light outlines */
     --border-light: #2C2C2E;
     /* Darker grey outlines */
+    --border-medium: rgba(255, 255, 255, 0.22);
+    /* Visible switch track in dark mode */
     --border-gold: #D4AF37;
     /* Gold borders */
+
+    --bg-header-glass: rgba(18, 18, 22, 0.88);
+    --bg-nav-glass: rgba(16, 16, 20, 0.94);
+    --bg-subtle-pill: rgba(255, 255, 255, 0.04);
+    --sheet-grabber: rgba(255, 255, 255, 0.28);
+    --nav-active-icon: #D4AF37;
 
     --gold-accent: #D4AF37;
     /* Gold accents */
@@ -100,7 +116,14 @@ html[data-theme="dark"] {
 
   --border-dark: #F3F3F3;
   --border-light: #2C2C2E;
+  --border-medium: rgba(255, 255, 255, 0.22);
   --border-gold: #D4AF37;
+
+  --bg-header-glass: rgba(18, 18, 22, 0.88);
+  --bg-nav-glass: rgba(16, 16, 20, 0.94);
+  --bg-subtle-pill: rgba(255, 255, 255, 0.04);
+  --sheet-grabber: rgba(255, 255, 255, 0.28);
+  --nav-active-icon: #D4AF37;
 
   --gold-accent: #D4AF37;
   --gold-hover: #D8B73C;
@@ -127,7 +150,14 @@ html[data-theme="light"] {
 
   --border-dark: #000000;
   --border-light: #E0E0E0;
+  --border-medium: #C4C4C8;
   --border-gold: #CCCCCC;
+
+  --bg-header-glass: rgba(255, 255, 255, 0.92);
+  --bg-nav-glass: rgba(255, 255, 255, 0.95);
+  --bg-subtle-pill: rgba(0, 0, 0, 0.04);
+  --sheet-grabber: rgba(0, 0, 0, 0.22);
+  --nav-active-icon: #FFFFFF;
 
   --gold-accent: #000000;
   --gold-hover: #444444;
@@ -633,6 +663,8 @@ datalist option {
 
 /* APP HEADER */
 .app-header {
+  position: relative;
+  z-index: 100;
   min-height: 55px;
   background-color: var(--bg-card);
   border-bottom: 1px solid var(--border-dark);
@@ -801,6 +833,7 @@ datalist option {
   top: calc(100% + 10px);
   right: 0;
   width: 270px;
+  max-width: calc(100vw - 24px);
   background: var(--bg-card);
   border: 1px solid var(--border-dark);
   border-radius: 10px;
@@ -1085,7 +1118,7 @@ datalist option {
 }
 
 .nav-item.active svg {
-  color: var(--text-gold);
+  color: var(--nav-active-icon, var(--bg-card));
 }
 
 .sidebar-footer {
@@ -3063,7 +3096,7 @@ datalist option {
     width: 40px;
     height: 5px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.28);
+    background: var(--sheet-grabber, rgba(255, 255, 255, 0.28));
     margin: 10px auto 4px auto;
     flex-shrink: 0;
   }
@@ -3171,11 +3204,11 @@ datalist option {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
-    background: rgba(18, 18, 22, 0.88);
+    background: var(--bg-header-glass, rgba(18, 18, 22, 0.88));
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--border-light);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
     z-index: 100;
   }
 
@@ -3214,7 +3247,7 @@ datalist option {
     min-width: 0;
     padding: 6px 10px;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--bg-subtle-pill, rgba(255, 255, 255, 0.03));
     border: 1px solid var(--border-light);
     display: flex;
     align-items: center;
@@ -3254,11 +3287,11 @@ datalist option {
     display: flex;
     width: 100%;
     border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--bg-subtle-pill, rgba(255, 255, 255, 0.04));
     border: 1px solid var(--border-light);
     padding: 3px;
     gap: 2px;
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
   }
 
   .mobile-action-btn {
@@ -3267,7 +3300,8 @@ datalist option {
     align-items: center;
     justify-content: center;
     gap: 5px;
-    padding: 6px 6px;
+    padding: 8px 6px;
+    min-height: 36px;
     background: none;
     border: none;
     border-radius: 9px;
@@ -3499,8 +3533,8 @@ datalist option {
     justify-content: center;
     gap: 8px;
     width: 100%;
-    height: 36px;
-    background: rgba(255, 255, 255, 0.03);
+    height: 40px;
+    background: var(--bg-subtle-pill, rgba(255, 255, 255, 0.03));
     border: 1px dashed var(--border-light);
     border-radius: 10px;
     font-size: 11px;
@@ -3736,10 +3770,11 @@ datalist option {
 
   .catalog-grid-container .product-actions .btn {
     flex: 1;
-    padding: 4px 0;
-    font-size: 11px !important;
+    padding: 6px 4px;
+    font-size: 11.5px !important;
     font-weight: 600;
-    height: 30px !important;
+    min-height: 40px !important;
+    height: 40px !important;
     justify-content: center;
     border-radius: 8px;
   }

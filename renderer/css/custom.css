@@ -2204,9 +2204,9 @@ body.modal-open .scroll-to-top-btn {
     padding-bottom: env(safe-area-inset-bottom, 0px);
     padding-left: env(safe-area-inset-left, 0px);
     padding-right: env(safe-area-inset-right, 0px);
-    background-color: rgba(16, 16, 20, 0.92);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+    background-color: var(--bg-nav-glass, rgba(16, 16, 20, 0.92));
+    border-top: 1px solid var(--border-light);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16);
     z-index: 990;
     align-items: center;
     justify-content: space-around;
@@ -2878,6 +2878,63 @@ body.showroom-client-mode #detail-jewelry-selling-price {
   }
 }
 
+/* ==================== TABLET & IPAD ADAPTATION (769px - 1100px) ==================== */
+@media screen and (min-width: 769px) and (max-width: 1100px) {
+  .app-header {
+    padding: 6px calc(16px + env(safe-area-inset-right, 0px)) 6px calc(16px + env(safe-area-inset-left, 0px));
+    gap: 8px;
+  }
+
+  .logo-serif {
+    font-size: 20px;
+  }
+
+  .app-header .divider {
+    margin: 0 8px;
+  }
+
+  .gold-rate-display {
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .gold-rate-display .rate-date {
+    display: none;
+  }
+
+  .header-right {
+    gap: 10px;
+  }
+
+  .cloud-header-status {
+    min-width: 120px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
+  .workspace-sidebar {
+    width: 200px;
+    padding: 20px 0;
+  }
+
+  .sidebar-nav {
+    padding: 0 10px;
+  }
+
+  .nav-item {
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+
+  .sidebar-footer {
+    padding: 0 16px;
+  }
+
+  .workspace-main {
+    padding: 20px 24px;
+  }
+}
+
 /* ==================== COMPREHENSIVE LANDSCAPE ORIENTATION ADAPTATION ==================== */
 /* Targets phones & handheld devices rotated horizontally (height <= 600px), plus orientation-landscape class */
 
@@ -2893,6 +2950,15 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     justify-content: space-between !important;
     padding: 0 calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px)) !important;
     gap: 10px !important;
+    background: var(--bg-header-glass, rgba(18, 18, 22, 0.88)) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border-bottom: 1px solid var(--border-light) !important;
+  }
+
+  /* Hide desktop right controls in phone landscape (even on 844-932px wide iPhones > 768px) */
+  .header-right {
+    display: none !important;
   }
 
   .header-left {
@@ -2910,7 +2976,13 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     padding: 2px 6px !important;
   }
 
+  /* Show compact mobile action bar in phone landscape (even when width > 768px) */
   .mobile-action-bar {
+    display: flex !important;
+    align-items: center !important;
+    border-radius: 10px !important;
+    background: var(--bg-subtle-pill, rgba(255, 255, 255, 0.04)) !important;
+    border: 1px solid var(--border-light) !important;
     width: auto !important;
     flex: 0 1 auto !important;
     padding: 2px !important;
@@ -2921,6 +2993,7 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     padding: 3px 6px !important;
     font-size: 9px !important;
     gap: 3px !important;
+    min-height: 28px !important;
   }
 
   .mobile-action-btn svg {
@@ -2940,7 +3013,8 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     border-radius: 8px !important;
   }
 
-  .gold-rate-display .rate-label {
+  .gold-rate-display .rate-label,
+  .gold-rate-display .rate-date {
     display: none !important;
   }
 
@@ -2965,9 +3039,9 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     padding-left: max(16px, env(safe-area-inset-left, 0px)) !important;
     padding-right: max(16px, env(safe-area-inset-right, 0px)) !important;
     padding-top: 0 !important;
-    background-color: rgba(16, 16, 20, 0.94) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25) !important;
+    background-color: var(--bg-nav-glass, rgba(16, 16, 20, 0.94)) !important;
+    border-top: 1px solid var(--border-light) !important;
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16) !important;
     z-index: 990 !important;
     align-items: center !important;
     justify-content: space-around !important;
@@ -3221,14 +3295,20 @@ body.showroom-client-mode #detail-jewelry-selling-price {
     font-size: 11.5px !important;
   }
 
-  .filter-select,
+  .filter-select {
+    height: 36px !important;
+    font-size: 12px !important;
+  }
+
   .search-box input {
-    height: 34px !important;
-    font-size: 11.5px !important;
+    height: 100% !important;
+    font-size: 13px !important;
+    padding-left: 38px !important;
   }
 
   .search-icon {
-    top: 9px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
   }
 
   /* 5d. Biometric Lock Screen in Landscape */
@@ -3297,9 +3377,9 @@ body.platform-mobile.orientation-landscape .mobile-bottom-nav {
   padding-left: max(16px, env(safe-area-inset-left, 0px)) !important;
   padding-right: max(16px, env(safe-area-inset-right, 0px)) !important;
   padding-top: 0 !important;
-  background-color: rgba(16, 16, 20, 0.94) !important;
-  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25) !important;
+  background-color: var(--bg-nav-glass, rgba(16, 16, 20, 0.94)) !important;
+  border-top: 1px solid var(--border-light) !important;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.16) !important;
   z-index: 990 !important;
   align-items: center !important;
   justify-content: space-around !important;
@@ -3462,10 +3542,10 @@ body.platform-mobile.orientation-landscape .workspace-main {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: var(--border-medium, rgba(255, 255, 255, 0.2));
+  background-color: var(--border-medium, #C4C4C8);
   transition: 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   border-radius: 24px;
-  border: 1px solid var(--border-light, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--border-gold, rgba(255, 255, 255, 0.18));
 }
 
 .slider.round:before {

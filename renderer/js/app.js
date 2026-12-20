@@ -651,10 +651,16 @@ const App = {
   initOrientationHandler() {
     const handleOrientation = () => {
       const isLandscape = window.innerWidth > window.innerHeight;
-      const isMobile = (window.isMobilePlatform && window.isMobilePlatform()) || (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+      const isTouchDevice = (window.isMobilePlatform && window.isMobilePlatform()) || (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+      // Distinguish handheld phones (shortest side <= 600px) from iPads/tablets (shortest side > 600px)
+      // so iPads in landscape preserve the full desktop sidebar instead of a cramped phone bottom nav.
+      const isPhoneViewport = Math.min(window.innerWidth, window.innerHeight) <= 600;
+      const isMobile = Boolean(isTouchDevice && isPhoneViewport);
+      const isTablet = Boolean(isTouchDevice && !isPhoneViewport);
       document.body.classList.toggle('orientation-landscape', isLandscape);
       document.body.classList.toggle('orientation-portrait', !isLandscape);
-      document.body.classList.toggle('platform-mobile', Boolean(isMobile));
+      document.body.classList.toggle('platform-mobile', isMobile);
+      document.body.classList.toggle('platform-tablet', isTablet);
     };
     handleOrientation();
     window.addEventListener('resize', handleOrientation);
