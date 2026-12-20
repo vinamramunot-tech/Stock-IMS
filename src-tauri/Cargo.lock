@@ -2002,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "jewel-vault"
-version = "15.0.2"
+version = "15.0.3"
 dependencies = [
  "aes",
  "base64 0.21.7",
