@@ -1834,6 +1834,10 @@ const App = {
 
   initCommandPalette() {
     const paletteModal = document.getElementById('modal-command-palette');
+    const headerCmdBtn = document.getElementById('btn-header-command-palette');
+    if (headerCmdBtn) {
+      headerCmdBtn.addEventListener('click', () => this.toggleCommandPalette(true));
+    }
     const input = document.getElementById('command-palette-input');
     const resultsContainer = document.getElementById('command-palette-results');
     if (!paletteModal || !input) return;

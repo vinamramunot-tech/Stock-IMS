@@ -82,4 +82,25 @@ test('Multi-Device UI Integrity (Desktop, iPad/Tablet, iPhone Portrait/Landscape
       'Mobile catalog card buttons have comfortable touch target height (>= 40px)'
     );
   });
+
+  await t.test('5. Luxury Light Mode palette, tabular numerals, sticky filters, ⌘K pill & mobile pull-to-refresh UX', () => {
+    const startupJs = fs.readFileSync(path.resolve(__dirname, '../renderer/js/startup.js'), 'utf8');
+
+    // Warm luxury light palette (no stark #000000 for danger/success/gold accents)
+    assert.ok(styleCss.includes('--bg-base: #FAF8F5'), 'Warm alabaster canvas in Light Mode');
+    assert.ok(styleCss.includes('--text-gold: #9A7420'), 'Brushed gold accent in Light Mode');
+    assert.ok(styleCss.includes('--danger-red: #DC2626'), 'Semantic crimson danger in Light Mode');
+    assert.ok(styleCss.includes('--success-green: #15803D'), 'Semantic emerald success in Light Mode');
+
+    // Tabular numerals & sticky filter bar
+    assert.match(customCss, /font-variant-numeric:\s*tabular-nums/, 'Financial numbers use tabular-nums alignment');
+    assert.match(customCss, /\.workspace-main\s+\.filter-bar\s*\{[^}]*position:\s*sticky/s, 'Filter bar sticks cleanly while scrolling');
+
+    // Discoverable ⌘K pill hidden in Showroom Mode & live mobile sync dot
+    assert.match(indexHtml, /id="btn-header-command-palette"[^>]*data-client-hide/, '⌘K Quick Jump button is present and hidden in Showroom Mode');
+    assert.match(indexHtml, /id="mobile-sync-dot"/, 'Mobile sync button includes live status dot');
+    assert.match(indexHtml, /id="ptr-indicator"/, 'Workspace includes pull-to-refresh indicator');
+    assert.match(startupJs, /initPullToRefresh\s*\(\)/, 'Startup wires non-invasive touch pull-to-refresh');
+    assert.match(appJs, /btn-header-command-palette/, 'App wires header Quick Jump button to Command Palette');
+  });
 });

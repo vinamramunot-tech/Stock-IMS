@@ -234,6 +234,32 @@ const Startup = {
           headerChip.classList.toggle('is-syncing', status === 'syncing');
         }
 
+        // Mirror live cloud status & pending count onto mobile Sync button
+        const mobileSyncBtn = document.getElementById('btn-mobile-sync-cloud');
+        const mobileSyncDot = document.getElementById('mobile-sync-dot');
+        const mobileSyncLabel = document.getElementById('mobile-sync-label');
+        if (mobileSyncBtn) {
+          mobileSyncBtn.classList.toggle('is-syncing', status === 'syncing');
+        }
+        if (mobileSyncDot) {
+          if (status === 'syncing') {
+            mobileSyncDot.style.backgroundColor = '#f39c12';
+          } else if (status === 'offline' || status === 'error') {
+            mobileSyncDot.style.backgroundColor = '#e74c3c';
+          } else {
+            mobileSyncDot.style.backgroundColor = queueCount > 0 ? '#f39c12' : 'var(--success-green, #2ecc71)';
+          }
+        }
+        if (mobileSyncLabel) {
+          if (status === 'syncing') {
+            mobileSyncLabel.textContent = 'Syncing';
+          } else if (queueCount > 0) {
+            mobileSyncLabel.textContent = `Sync (${queueCount})`;
+          } else {
+            mobileSyncLabel.textContent = 'Sync';
+          }
+        }
+
         if (status === 'syncing') {
           if (textEl) {
             textEl.textContent = 'Syncing...';
@@ -275,6 +301,8 @@ const Startup = {
         const count = e && e.detail ? e.detail.count : 0;
         const badgePending = document.getElementById('cloud-header-pending-count');
         const popoverQueue = document.getElementById('cloud-popover-queue-count');
+        const mobileSyncLabel = document.getElementById('mobile-sync-label');
+        const mobileSyncDot = document.getElementById('mobile-sync-dot');
         if (badgePending) {
           if (count > 0) {
             badgePending.textContent = String(count);
@@ -284,11 +312,96 @@ const Startup = {
           }
         }
         if (popoverQueue) popoverQueue.textContent = `${count} pending`;
+        if (mobileSyncLabel && (!window.CloudSync || !window.CloudSync.syncInProgress)) {
+          mobileSyncLabel.textContent = count > 0 ? `Sync (${count})` : 'Sync';
+        }
+        if (mobileSyncDot && count > 0) {
+          mobileSyncDot.style.backgroundColor = '#f39c12';
+        }
       });
     }
 
+    // Native Touch Pull-to-Refresh gesture for iPhone/iPad (non-invasive, passive)
+    this.initPullToRefresh();
+
     // Instant Launch: Automatically boot active database and load directly into Catalog
     this.autoBoot();
+  },
+
+  initPullToRefresh() {
+    if (this._ptrBound) return;
+    const main = document.querySelector('.workspace-main');
+    const indicator = document.getElementById('ptr-indicator');
+    const label = document.getElementById('ptr-label');
+    if (!main || !indicator || !label) return;
+    this._ptrBound = true;
+
+    let startY = 0;
+    let pulling = false;
+    let currentPull = 0;
+    const THRESHOLD = 68;
+
+    main.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (document.body.classList.contains('modal-open')) return;
+      if (main.scrollTop > 2) return;
+      if (window.CloudSync && window.CloudSync.syncInProgress) return;
+      startY = e.touches[0].clientY;
+      pulling = true;
+      currentPull = 0;
+    }, { passive: true });
+
+    main.addEventListener('touchmove', (e) => {
+      if (!pulling || !e.touches || e.touches.length !== 1) return;
+      if (main.scrollTop > 2) {
+        pulling = false;
+        indicator.style.height = '0px';
+        indicator.classList.remove('visible');
+        return;
+      }
+      const delta = e.touches[0].clientY - startY;
+      if (delta <= 10) {
+        indicator.style.height = '0px';
+        indicator.classList.remove('visible');
+        currentPull = 0;
+        return;
+      }
+      currentPull = Math.min(92, (delta - 10) * 0.55);
+      indicator.style.height = `${Math.round(currentPull)}px`;
+      indicator.classList.add('visible');
+      label.textContent = currentPull >= THRESHOLD * 0.65 ? 'Release to sync' : 'Pull to sync';
+    }, { passive: true });
+
+    const finishPull = async () => {
+      if (!pulling) return;
+      pulling = false;
+      const shouldSync = currentPull >= THRESHOLD * 0.65;
+      currentPull = 0;
+
+      if (shouldSync && window.CloudSync && typeof window.CloudSync.syncAll === 'function' && window.DBManager && window.DBManager.database) {
+        indicator.classList.add('syncing');
+        label.textContent = 'Syncing...';
+        try {
+          const res = await window.CloudSync.syncAll(window.DBManager.database, { reconcileMemos: true });
+          if (res && res.updated && window.App && typeof window.App.refreshAllDisplays === 'function') {
+            window.App.refreshAllDisplays();
+          }
+          if (window.UI) {
+            UI.showToast(res && res.success ? (res.updated ? 'Catalog updated from cloud!' : 'Already up to date!') : 'Sync deferred (offline)', !(res && res.success));
+          }
+        } catch (_) {}
+        setTimeout(() => {
+          indicator.classList.remove('syncing', 'visible');
+          indicator.style.height = '0px';
+        }, 300);
+      } else {
+        indicator.classList.remove('visible');
+        indicator.style.height = '0px';
+      }
+    };
+
+    main.addEventListener('touchend', finishPull, { passive: true });
+    main.addEventListener('touchcancel', finishPull, { passive: true });
   },
 
   /**

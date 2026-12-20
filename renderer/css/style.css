@@ -1,50 +1,58 @@
 /* ==================== JEWEL VAULT DESIGN TOKENS ==================== */
 :root {
-  --bg-base: #F9F9F9;
-  /* Very Light Grey Base */
+  --bg-base: #FAF8F5;
+  /* Warm Alabaster Canvas */
   --bg-card: #FFFFFF;
-  /* Pure White Cards */
-  --bg-sidebar: #FFFFFF;
-  /* Pure White Sidebar */
+  /* Crisp White Elevated Cards */
+  --bg-sidebar: #F5F2EC;
+  /* Subtle Warm Linen Sidebar */
 
-  --text-main: #000000;
-  /* Pure Black Main Text */
-  --text-muted: #666666;
-  /* Medium Grey for Help Text */
-  --text-gold: #000000;
-  /* Black for Accent Text */
-  --text-gold-dark: #000000;
-  /* Black for Highlight Text */
+  --text-main: #1C1917;
+  /* Deep Charcoal Main Text */
+  --text-muted: #6E665C;
+  /* Warm Taupe Secondary Text */
+  --text-gold: #9A7420;
+  /* Antique Brushed Gold Accent */
+  --text-gold-dark: #7C5B14;
+  /* Deep Gold Highlight */
 
-  --border-dark: #000000;
-  /* Stark Black Outlines */
-  --border-light: #E0E0E0;
-  /* Crisp Light Grey Outlines */
-  --border-medium: #C4C4C8;
-  /* Visible Mid-Grey Track & Divider */
-  --border-gold: #CCCCCC;
-  /* Medium Grey Accent Lines */
+  --border-dark: #2C2825;
+  /* Deep Espresso Outlines */
+  --border-light: #E6E0D6;
+  /* Warm Hairline Borders */
+  --border-medium: #C9C1B4;
+  /* Visible Mid-Tone Track & Divider */
+  --border-gold: #D4B46A;
+  /* Warm Gold Accent Lines */
 
-  --bg-header-glass: rgba(255, 255, 255, 0.92);
-  --bg-nav-glass: rgba(255, 255, 255, 0.95);
-  --bg-subtle-pill: rgba(0, 0, 0, 0.04);
-  --sheet-grabber: rgba(0, 0, 0, 0.22);
-  --nav-active-icon: #FFFFFF;
+  --bg-header-glass: rgba(250, 248, 245, 0.92);
+  --bg-nav-glass: rgba(255, 255, 255, 0.96);
+  --bg-subtle-pill: rgba(28, 25, 23, 0.045);
+  --sheet-grabber: rgba(28, 25, 23, 0.22);
+  --nav-active-icon: #E6C653;
 
-  --gold-accent: #000000;
-  /* Black Accents */
-  --gold-hover: #444444;
-  /* Charcoal Hover Actions */
-  --danger-red: #000000;
-  /* Black for Danger Actions (minimalist) */
-  --danger-hover: #444444;
-  --success-green: #000000;
+  --gold-accent: #B38A2E;
+  /* Brushed Gold Accents */
+  --gold-hover: #8C691C;
+  /* Deep Gold Hover Actions */
+  --danger-red: #DC2626;
+  /* Semantic Crimson Danger */
+  --danger-hover: #B91C1C;
+  --success-green: #15803D;
+  /* Semantic Emerald Success */
+  --warning-amber: #D97706;
 
-  --font-serif: Georgia, serif;
-  --font-sans: system-ui, -apple-system, sans-serif;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --focus-ring: 0 0 0 3px rgba(179, 138, 46, 0.22);
 
-  --shadow-subtle: 0 4px 20px rgba(26, 26, 29, 0.03);
-  --shadow-modal: 0 10px 50px rgba(0, 0, 0, 0.08);
+  --font-serif: Georgia, "Times New Roman", serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+
+  --shadow-subtle: 0 2px 12px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.04);
+  --shadow-hover: 0 8px 24px rgba(28, 25, 23, 0.09), 0 2px 6px rgba(28, 25, 23, 0.05);
+  --shadow-modal: 0 16px 48px rgba(28, 25, 23, 0.16);
 
   --transition-fast: 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -139,34 +147,37 @@ html[data-theme="dark"] {
 :root[data-theme="light"],
 html[data-theme="light"] {
   color-scheme: light;
-  --bg-base: #F9F9F9;
+  --bg-base: #FAF8F5;
   --bg-card: #FFFFFF;
-  --bg-sidebar: #FFFFFF;
+  --bg-sidebar: #F5F2EC;
 
-  --text-main: #000000;
-  --text-muted: #666666;
-  --text-gold: #000000;
-  --text-gold-dark: #000000;
+  --text-main: #1C1917;
+  --text-muted: #6E665C;
+  --text-gold: #9A7420;
+  --text-gold-dark: #7C5B14;
 
-  --border-dark: #000000;
-  --border-light: #E0E0E0;
-  --border-medium: #C4C4C8;
-  --border-gold: #CCCCCC;
+  --border-dark: #2C2825;
+  --border-light: #E6E0D6;
+  --border-medium: #C9C1B4;
+  --border-gold: #D4B46A;
 
-  --bg-header-glass: rgba(255, 255, 255, 0.92);
-  --bg-nav-glass: rgba(255, 255, 255, 0.95);
-  --bg-subtle-pill: rgba(0, 0, 0, 0.04);
-  --sheet-grabber: rgba(0, 0, 0, 0.22);
-  --nav-active-icon: #FFFFFF;
+  --bg-header-glass: rgba(250, 248, 245, 0.92);
+  --bg-nav-glass: rgba(255, 255, 255, 0.96);
+  --bg-subtle-pill: rgba(28, 25, 23, 0.045);
+  --sheet-grabber: rgba(28, 25, 23, 0.22);
+  --nav-active-icon: #E6C653;
 
-  --gold-accent: #000000;
-  --gold-hover: #444444;
-  --danger-red: #000000;
-  --danger-hover: #444444;
-  --success-green: #000000;
+  --gold-accent: #B38A2E;
+  --gold-hover: #8C691C;
+  --danger-red: #DC2626;
+  --danger-hover: #B91C1C;
+  --success-green: #15803D;
+  --warning-amber: #D97706;
+  --focus-ring: 0 0 0 3px rgba(179, 138, 46, 0.22);
 
-  --shadow-subtle: 0 4px 20px rgba(26, 26, 29, 0.03);
-  --shadow-modal: 0 10px 50px rgba(0, 0, 0, 0.08);
+  --shadow-subtle: 0 2px 12px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.04);
+  --shadow-hover: 0 8px 24px rgba(28, 25, 23, 0.09), 0 2px 6px rgba(28, 25, 23, 0.05);
+  --shadow-modal: 0 16px 48px rgba(28, 25, 23, 0.16);
 }
 
 /* Smooth Transition for Theme Switcher */
@@ -372,23 +383,26 @@ input[type="text"],
 input[type="password"],
 input[type="number"],
 input[type="date"],
+input[type="search"],
 select,
 textarea {
   width: 100%;
   padding: 10px 14px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm, 6px);
   color: var(--text-main);
   font-family: var(--font-sans);
   font-size: 14px;
   outline: none;
-  transition: border-color var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--border-dark);
+  border-color: var(--gold-accent, var(--border-dark));
+  box-shadow: var(--focus-ring, 0 0 0 3px rgba(179, 138, 46, 0.22));
 }
 
 input[type="number"] {
@@ -443,6 +457,7 @@ datalist option {
   align-items: center;
   justify-content: center;
   padding: 10px 22px;
+  border-radius: var(--radius-sm, 6px);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -452,6 +467,10 @@ datalist option {
   border: 1px solid transparent;
   transition: all var(--transition-fast);
   text-align: center;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .btn-primary {
@@ -665,9 +684,10 @@ datalist option {
 .app-header {
   position: relative;
   z-index: 100;
-  min-height: 55px;
+  min-height: 58px;
   background-color: var(--bg-card);
-  border-bottom: 1px solid var(--border-dark);
+  border-bottom: 1px solid var(--border-light);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.04);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1088,7 +1108,8 @@ datalist option {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 12px 15px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md, 10px);
   background: none;
   border: 1px solid transparent;
   color: var(--text-main);
