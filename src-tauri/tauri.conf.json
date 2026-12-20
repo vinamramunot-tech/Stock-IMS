@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Jewel Vault",
   "version": "15.0.1",
-  "identifier": "com.jewelvault.app",
+  "identifier": "com.mavagems.stock",
   "build": {
     "frontendDist": "../renderer",
     "devUrl": null
