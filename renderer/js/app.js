@@ -25,6 +25,7 @@ const App = {
     if (window.JewelryMemoController) { try { JewelryMemoController.init(); } catch (e) { console.error(e); } }
     if (window.JewelrySalesController) { try { JewelrySalesController.init(); } catch (e) { console.error(e); } }
     if (window.SalesController) { try { SalesController.init(); } catch (e) { console.error(e); } }
+    if (window.ContactsController) { try { ContactsController.init(); } catch (e) { console.error("ContactsController.init error:", e); } }
     try { UI.initScrollToTop(); } catch (e) { console.error("initScrollToTop error:", e); }
     try { this.initMobileBottomNav(); } catch (e) { console.error("initMobileBottomNav error:", e); }
     try { this.initOrientationHandler(); } catch (e) { console.error("initOrientationHandler error:", e); }
@@ -225,7 +226,7 @@ const App = {
         mobileMenuOverlay.classList.add('hidden');
         document.body.classList.remove('modal-open');
 
-        if (action === 'tab-jewelry-analyzer' || action === 'tab-catalog' || action === 'tab-jewelry-sales' || action === 'tab-emerald-catalog' || action === 'tab-emerald-analysis' || action === 'tab-emerald-sales' || action === 'tab-memos' || action === 'tab-logs' || action === 'tab-settings' || action === 'tab-stone-catalog' || action === 'tab-jewel-stone-memos' || action === 'tab-jewelry-memos' || action === 'tab-jewelry-photos' || action === 'tab-emerald-photos') {
+        if (action === 'tab-jewelry-analyzer' || action === 'tab-catalog' || action === 'tab-jewelry-sales' || action === 'tab-emerald-catalog' || action === 'tab-emerald-analysis' || action === 'tab-emerald-sales' || action === 'tab-memos' || action === 'tab-logs' || action === 'tab-settings' || action === 'tab-stone-catalog' || action === 'tab-jewel-stone-memos' || action === 'tab-jewelry-memos' || action === 'tab-jewelry-photos' || action === 'tab-emerald-photos' || action === 'tab-directory') {
           this.switchTab(action);
         } else if (action === 'add-jewelry') {
           const goldRate = Number(DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0);
@@ -438,6 +439,9 @@ const App = {
       case 'tab-logs':
         this.renderActivityLogs();
         break;
+      case 'tab-directory':
+        if (window.ContactsController) ContactsController.render();
+        break;
       case 'tab-settings':
       case 'tab-vault':
         if (window.BiometricAuth && typeof window.BiometricAuth.updateSettingsUI === 'function') {
@@ -457,7 +461,7 @@ const App = {
     const allTabIds = [
       'tab-jewelry-analyzer', 'tab-catalog', 'tab-jewelry-photos', 'tab-jewelry-memos', 'tab-jewelry-sales',
       'tab-emerald-catalog', 'tab-emerald-photos', 'tab-emerald-analysis', 'tab-memos',
-      'tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-sales', 'tab-emerald-sales', 'tab-logs',
+      'tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-sales', 'tab-emerald-sales', 'tab-logs', 'tab-directory',
       'tab-settings', 'tab-vault'
     ];
 
@@ -515,6 +519,7 @@ const App = {
     'tab-emerald-analysis',
     'tab-jewel-stone-memos',
     'tab-logs',
+    'tab-directory',
     'tab-settings'
   ],
 
@@ -1553,11 +1558,11 @@ const App = {
       const action = item.getAttribute('data-action');
       let show = false;
       if (appName === 'jewelry') {
-        show = ['tab-jewelry-analyzer', 'tab-catalog', 'tab-jewelry-photos', 'tab-jewelry-memos', 'tab-jewelry-sales', 'tab-logs', 'tab-settings', 'add-jewelry', 'add-jewelry-memo', 'switch-app'].includes(action);
+        show = ['tab-jewelry-analyzer', 'tab-catalog', 'tab-jewelry-photos', 'tab-jewelry-memos', 'tab-jewelry-sales', 'tab-logs', 'tab-directory', 'tab-settings', 'add-jewelry', 'add-jewelry-memo', 'switch-app'].includes(action);
       } else if (appName === 'emerald') {
-        show = ['tab-emerald-catalog', 'tab-emerald-analysis', 'tab-emerald-photos', 'tab-memos', 'tab-emerald-sales', 'tab-logs', 'tab-settings', 'add-emerald', 'add-memo', 'switch-app'].includes(action);
+        show = ['tab-emerald-catalog', 'tab-emerald-analysis', 'tab-emerald-photos', 'tab-memos', 'tab-emerald-sales', 'tab-logs', 'tab-directory', 'tab-settings', 'add-emerald', 'add-memo', 'switch-app'].includes(action);
       } else if (appName === 'stone') {
-        show = ['tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-logs', 'tab-settings', 'add-stone', 'add-jewel-stone-memo', 'switch-app'].includes(action);
+        show = ['tab-stone-catalog', 'tab-jewel-stone-memos', 'tab-logs', 'tab-directory', 'tab-settings', 'add-stone', 'add-jewel-stone-memo', 'switch-app'].includes(action);
       }
       
       if (show) {
@@ -1928,6 +1933,7 @@ const App = {
       { id: 'nav-emerald', title: 'Emerald Suite', desc: 'Switch to Emerald Pudias catalog', group: 'Navigation', shortcut: 'Cmd+4', icon: '🟢', action: () => { this.switchAppSuite('emerald'); this.switchTab('tab-emerald-catalog'); } },
       { id: 'nav-stone', title: 'Loose Stones Suite', desc: 'Switch to Loose Stones catalog', group: 'Navigation', shortcut: 'Cmd+5', icon: '✨', action: () => { this.switchAppSuite('stone'); this.switchTab('tab-stone-catalog'); } },
       { id: 'nav-logs', title: 'Activity Logs', desc: 'System audit trail and changes', group: 'Navigation', shortcut: '', icon: '📜', adminOnly: true, action: () => this.switchTab('tab-logs') },
+      { id: 'nav-directory', title: 'Directory', desc: 'Brokers, clients & manufacturers with statements', group: 'Navigation', shortcut: '', icon: '👥', adminOnly: true, action: () => this.switchTab('tab-directory') },
 
       { id: 'act-add-piece', title: 'Add New Jewelry Piece', desc: 'Create a new inventory piece', group: 'Quick Actions', shortcut: 'Cmd+N', icon: '➕', adminOnly: true, action: () => {
         const titleEl = document.getElementById('jewelry-modal-title');

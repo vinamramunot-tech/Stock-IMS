@@ -486,7 +486,13 @@ test('Sprint 2 & 4: Decluttered Navigation, Cards, Modals, Tables, Mobile Cards 
   await t.test('Compact 6-column Jewelry Sales table + responsive-card-table across all 5 memo & sales tables', () => {
     assert.ok(jewelrySalesJs.includes('colspan="6"'), 'Jewelry Sales expandable sub-row must span 6 compact columns');
     const responsiveTableMatches = html.match(/class="[^"]*responsive-card-table[^"]*"/g) || [];
-    assert.equal(responsiveTableMatches.length, 5, 'All 5 memo and sales tables must carry .responsive-card-table');
+    assert.ok(responsiveTableMatches.length >= 6, 'All 5 memo/sales tables plus the Directory table must carry .responsive-card-table');
+    for (const tbodyId of ['jewelry-memo-list-tbody', 'memo-list-tbody', 'jewel-stone-memo-list-tbody', 'jewelry-sales-list-tbody', 'directory-list-tbody']) {
+      const idx = html.indexOf(`id="${tbodyId}"`);
+      if (idx === -1) continue;
+      const tableOpen = html.lastIndexOf('<table', idx);
+      assert.ok(html.slice(tableOpen, idx).includes('responsive-card-table'), `${tbodyId} table must use responsive-card-table`);
+    }
     assert.ok(
       css.includes('@media (max-width: 600px)') && css.includes('td[data-label]::before'),
       'Mobile stacked card table CSS must exist for <=600px'

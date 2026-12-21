@@ -473,6 +473,13 @@
           <!-- System Nav -->
           <div class="sidebar-app-group admin-tab-item" data-app-group="system">
             <div class="sidebar-group-heading" style="margin-top: 14px;">System</div>
+            <button type="button" class="nav-item admin-tab-item" data-target="tab-directory">
+              <svg viewBox="0 0 24 24" width="18" height="18">
+                <path fill="currentColor"
+                  d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+              </svg>
+              Directory
+            </button>
             <button type="button" class="nav-item admin-tab-item" data-target="tab-settings">
               <svg viewBox="0 0 24 24" width="18" height="18">
                 <path fill="currentColor"
@@ -2174,6 +2181,88 @@
           <div id="emerald-photos-empty-state" class="empty-state-card hidden">
             <h2 class="empty-title">No Photos Found</h2>
             <p class="empty-description">Emerald pudias with attached photos will appear in this gallery.</p>
+          </div>
+        </div>
+
+        <!-- ==================== TAB: DIRECTORY (Brokers · Clients · Manufacturers) ==================== -->
+        <div id="tab-directory" class="tab-content hidden">
+          <section class="metrics-bar">
+            <div class="metrics-line-1">
+              <div class="metric-card">
+                <span class="metric-label">CONTACTS</span>
+                <span class="metric-value" id="metric-directory-count">0</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">HOLDING OUR GOODS</span>
+                <span class="metric-value" id="metric-directory-with-goods">0</span>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">WITH OVERDUE MEMOS</span>
+                <span class="metric-value" id="metric-directory-overdue" style="color:#ef4444;">0</span>
+              </div>
+              <div class="metric-card gold-border">
+                <span class="metric-label">VALUE OUT ON MEMO</span>
+                <span class="metric-value text-gold" id="metric-directory-outstanding">₹0</span>
+              </div>
+            </div>
+          </section>
+
+          <div id="directory-banners" class="directory-banners" aria-live="polite"></div>
+
+          <div class="filter-bar">
+            <div class="search-box">
+              <input type="search" id="directory-search-input" placeholder="Search name, phone, city, GSTIN..."
+                autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="search" aria-label="Search directory">
+              <svg viewBox="0 0 24 24" width="18" height="18" class="search-icon">
+                <path fill="currentColor"
+                  d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" />
+              </svg>
+            </div>
+            <div class="filters-group">
+              <select id="directory-filter-role" class="filter-select" aria-label="Filter contacts">
+                <option value="">Everyone</option>
+                <option value="broker">Brokers</option>
+                <option value="client">Clients</option>
+                <option value="manufacturer">Manufacturers</option>
+                <option value="with-goods">Holding our goods</option>
+                <option value="overdue">🚨 Overdue</option>
+              </select>
+              <select id="directory-sort" class="filter-select" aria-label="Sort contacts">
+                <option value="outstanding">Sort: Most outstanding</option>
+                <option value="recent">Sort: Recent activity</option>
+                <option value="sales">Sort: Highest sales</option>
+                <option value="name">Sort: Name A–Z</option>
+              </select>
+            </div>
+            <button type="button" id="btn-directory-add-contact" class="btn btn-primary" style="height: 42px; white-space: nowrap;">
+              + Add Contact
+            </button>
+          </div>
+
+          <div class="logs-container">
+            <table class="logs-table responsive-card-table">
+              <thead>
+                <tr>
+                  <th style="width: 22%;">NAME</th>
+                  <th style="width: 14%;">ROLE</th>
+                  <th style="width: 18%;">OUT ON MEMO</th>
+                  <th style="width: 11%;">OVERDUE</th>
+                  <th style="width: 13%; text-align:right;">SALES</th>
+                  <th style="width: 10%;">LAST ACTIVITY</th>
+                  <th style="width: 12%;"></th>
+                </tr>
+              </thead>
+              <tbody id="directory-list-tbody"></tbody>
+            </table>
+
+            <div id="directory-empty-state" class="empty-state-card hidden">
+              <h2 class="empty-title" id="directory-empty-title">Your Directory is empty</h2>
+              <p class="empty-description" id="directory-empty-desc">Add your brokers, clients and manufacturers.</p>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+                <button type="button" id="btn-directory-empty-import" class="btn btn-primary hidden">Import names from memos &amp; sales</button>
+                <button type="button" id="btn-directory-empty-add" class="btn btn-secondary">+ Add Contact</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -5483,6 +5572,13 @@
         </button>
 
         <div class="mobile-menu-section-header admin-tab-item">System</div>
+        <button type="button" class="mobile-menu-item admin-tab-item" data-action="tab-directory">
+          <svg viewBox="0 0 24 24" width="18" height="18">
+            <path fill="currentColor"
+              d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" />
+          </svg>
+          Directory
+        </button>
         <button type="button" class="mobile-menu-item admin-tab-item" data-action="tab-logs">
           <svg viewBox="0 0 24 24" width="18" height="18">
             <path fill="currentColor"
@@ -5923,6 +6019,88 @@
   </button>
 
   <!-- Load Scripts: Core Framework & App Logic First -->
+  <!-- ==================== DIRECTORY: ADD / EDIT CONTACT ==================== -->
+  <div id="modal-contact-edit" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="contact-edit-title">
+    <div class="modal-card" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3 id="contact-edit-title">Add Contact</h3>
+        <button type="button" class="btn-close modal-close-trigger" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="contact-edit-id">
+        <div class="input-group">
+          <label for="contact-edit-name">Name *</label>
+          <input type="text" id="contact-edit-name" placeholder="e.g. Vinamra Jain" autocomplete="off">
+          <div id="contact-edit-aliases" class="form-helper-text hidden" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;"></div>
+        </div>
+        <fieldset class="contact-roles-fieldset">
+          <legend>Role</legend>
+          <label><input type="checkbox" id="contact-edit-role-broker"> Broker</label>
+          <label><input type="checkbox" id="contact-edit-role-client"> Client</label>
+          <label><input type="checkbox" id="contact-edit-role-manufacturer"> Manufacturer</label>
+        </fieldset>
+        <div class="form-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+          <div class="input-group">
+            <label for="contact-edit-phone">Phone</label>
+            <input type="tel" id="contact-edit-phone" placeholder="+91 98xxx xxxxx" inputmode="tel" autocomplete="off">
+          </div>
+          <div class="input-group">
+            <label for="contact-edit-city">City</label>
+            <input type="text" id="contact-edit-city" placeholder="e.g. Jaipur" autocomplete="off">
+          </div>
+          <div class="input-group">
+            <label for="contact-edit-email">Email</label>
+            <input type="email" id="contact-edit-email" placeholder="optional" autocomplete="off">
+          </div>
+          <div class="input-group">
+            <label for="contact-edit-gstin">GSTIN</label>
+            <input type="text" id="contact-edit-gstin" placeholder="15 characters (optional)" maxlength="15" autocapitalize="characters" autocomplete="off">
+          </div>
+        </div>
+        <div class="input-group">
+          <label for="contact-edit-notes">Notes</label>
+          <textarea id="contact-edit-notes" rows="3" placeholder="Terms, preferences, reference..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close-trigger">Cancel</button>
+        <button type="button" id="btn-save-contact" class="btn btn-primary">Save Contact</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DIRECTORY: CONTACT STATEMENT ==================== -->
+  <div id="modal-contact-statement" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="contact-statement-title">
+    <div class="modal-card large" style="max-width: 920px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="contact-statement-title" style="margin:0;">Statement</h3>
+          <div id="contact-statement-meta" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;"></div>
+        </div>
+        <button type="button" class="btn-close modal-close-trigger" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body" id="contact-statement-body"></div>
+      <div class="modal-footer">
+        <button type="button" id="btn-contact-statement-edit" class="btn btn-secondary">Edit details</button>
+        <button type="button" id="btn-contact-statement-pdf" class="btn btn-primary">Export Statement PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DIRECTORY: MERGE DUPLICATES ==================== -->
+  <div id="modal-contact-merge" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="contact-merge-title">
+    <div class="modal-card" style="max-width: 620px;">
+      <div class="modal-header">
+        <h3 id="contact-merge-title">Review possible duplicates</h3>
+        <button type="button" class="btn-close modal-close-trigger" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body" id="contact-merge-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary modal-close-trigger">Done</button>
+      </div>
+    </div>
+  </div>
+
   <script src="js/pako.min.js"></script>
   <script src="js/crypto-js.min.js"></script>
   <script src="js/tauri-shim.js"></script>
@@ -5945,6 +6123,7 @@
   <script src="js/jewelry-memo.js"></script>
   <script src="js/jewelry-sales.js"></script>
   <script src="js/emerald-sales.js"></script>
+  <script src="js/contacts.js"></script>
   <script src="js/image-editor.js"></script>
   <script src="js/app.js"></script>
 

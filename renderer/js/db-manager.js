@@ -40,7 +40,8 @@ const DBManager = {
     jewelrySales: [],
     sales: [],
     logs: [],
-    stockLedger: []
+    stockLedger: [],
+    contacts: []
   },
   activePath: 'jewel_vault_stock.db',
   isLoaded: true,
@@ -342,7 +343,8 @@ const DBManager = {
       jewelrySales: [],
       sales: [],
       logs: [],
-      stockLedger: []
+      stockLedger: [],
+      contacts: []
     };
   },
 
@@ -406,6 +408,7 @@ const DBManager = {
       if (!db.sales) db.sales = [];
       if (!db.logs) db.logs = [];
       if (!db.stockLedger) db.stockLedger = [];
+      if (!Array.isArray(db.contacts)) db.contacts = [];
 
       // Heal any misallocated memos/logs across arrays
       this.healVaultData(db);
@@ -441,6 +444,7 @@ const DBManager = {
     if (!Array.isArray(db.jewelryMemos)) db.jewelryMemos = [];
     if (!Array.isArray(db.jewelStoneMemos)) db.jewelStoneMemos = [];
     if (!Array.isArray(db.stockLedger)) db.stockLedger = [];
+    if (!Array.isArray(db.contacts)) db.contacts = [];
 
     const logsToRestore = [];
     const actualJewelryMemos = [];
@@ -961,7 +965,10 @@ const DBManager = {
       sales: { dbKey: 'sales', firestoreCol: `${prefix}_emerald_sales` },
       stockLedger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` },
       jewel_catalog_stock_ledger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` },
-      mava_catalog_stock_ledger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` }
+      mava_catalog_stock_ledger: { dbKey: 'stockLedger', firestoreCol: `${prefix}_stock_ledger` },
+      contacts: { dbKey: 'contacts', firestoreCol: `${prefix}_contacts` },
+      jewel_catalog_contacts: { dbKey: 'contacts', firestoreCol: `${prefix}_contacts` },
+      mava_catalog_contacts: { dbKey: 'contacts', firestoreCol: `${prefix}_contacts` }
     };
     if (map[rawKey]) return map[rawKey];
     const dbKey = rawKey.replace(new RegExp(`^${prefix}_`), '').replace(/^(jewel|mava)_catalog_/, '');
@@ -1415,6 +1422,14 @@ const DBManager = {
    */
   getJewelrySales() {
     return this.database ? this.database.jewelrySales || [] : [];
+  },
+
+  /**
+   * Retrieve all Broker / Client / Manufacturer directory contacts
+   */
+  getContacts() {
+    if (!this.database || !Array.isArray(this.database.contacts)) return [];
+    return this.database.contacts.filter(c => c && c.id && c.name);
   },
 
   /**

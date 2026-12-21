@@ -35,6 +35,7 @@
 
     // System
     { id: 'tab-logs', suite: 'system', label: 'Activity Logs', desc: 'Audit trail and changes', adminOnly: true, navSlot: null, shortcut: '', icon: '📜' },
+    { id: 'tab-directory', suite: 'system', label: 'Directory', desc: 'Brokers, clients & manufacturers', adminOnly: true, navSlot: null, shortcut: '', icon: '👥' },
     { id: 'tab-settings', suite: 'system', label: 'Settings', desc: 'Sync, backup, security & theme', adminOnly: true, navSlot: null, shortcut: '', icon: '⚙️' }
   ];
 

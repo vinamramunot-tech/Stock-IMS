@@ -4641,3 +4641,139 @@ summary:focus-visible {
 
 
 
+
+/* =========================================================================
+   DIRECTORY (Brokers · Clients · Manufacturers)
+   ========================================================================= */
+.directory-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.directory-banners:empty {
+  display: none;
+}
+.directory-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(212, 175, 55, 0.08);
+  font-size: 13px;
+}
+.directory-banner-warn {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.08);
+}
+.contact-role-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 1px 2px 1px 0;
+  background: rgba(140, 140, 160, 0.15);
+  color: var(--text-muted);
+}
+.contact-role-broker { background: rgba(56, 189, 248, 0.14); color: #38bdf8; }
+.contact-role-client { background: rgba(80, 200, 120, 0.14); color: #50c878; }
+.contact-role-manufacturer { background: rgba(212, 175, 55, 0.16); color: var(--text-gold-dark, #b8962e); }
+
+.contact-name-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.contact-name-hint-btn {
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  background: rgba(212, 175, 55, 0.12);
+  color: var(--text-gold, #d4af37);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 12px;
+}
+.contact-name-hint-dismiss {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 2px 4px;
+}
+
+.contact-roles-fieldset {
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  padding: 8px 12px 10px;
+  margin: 4px 0 12px;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.contact-roles-fieldset legend {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 4px;
+  color: var(--text-muted);
+}
+.contact-roles-fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 32px;
+}
+
+.contact-merge-group {
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.contact-merge-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+
+.contact-statement-heading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.contact-statement-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0 0 8px;
+}
+.contact-statement-history {
+  margin-top: 14px;
+}
+.contact-statement-history summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 0;
+}

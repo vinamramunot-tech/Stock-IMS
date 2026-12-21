@@ -276,7 +276,8 @@
           `${prefix}_jewel_stone_memos`,
           `${prefix}_jewelry_sales`,
           `${prefix}_emerald_sales`,
-          `${prefix}_stock_ledger`
+          `${prefix}_stock_ledger`,
+          `${prefix}_contacts`
         ];
         const changedCols = [];
         for (const colName of knownCols) {
@@ -2012,7 +2013,8 @@
         { name: `${prefix}_jewel_stone_memos`, key: 'jewelStoneMemos', idKey: 'id' },
         { name: `${prefix}_jewelry_sales`, key: 'jewelrySales', idKey: 'id' },
         { name: `${prefix}_emerald_sales`, key: 'sales', idKey: 'id' },
-        { name: `${prefix}_stock_ledger`, key: 'stockLedger', idKey: 'id' }
+        { name: `${prefix}_stock_ledger`, key: 'stockLedger', idKey: 'id' },
+        { name: `${prefix}_contacts`, key: 'contacts', idKey: 'id' }
       ];
       const targetSet = isTargetedSync ? new Set(options.targetCollections) : null;
       const activeCollections = isTargetedSync
