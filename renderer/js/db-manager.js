@@ -4,6 +4,18 @@
  */
 
 const DBManager = {
+  /**
+   * Hardcoded fixture IDs left behind by historical unmocked test runs.
+   * Real items always use generated IDs (e.g. item_<timestamp>), so matching
+   * by ID is safe — unlike matching by SKU, which collides with real stock codes.
+   */
+  PHANTOM_TEST_IDS: new Set(['item_1', 'piece_100', 'piece_101', 'piece_200', 'piece_300', 'item_test_event']),
+
+  isPhantomTestId(id) {
+    if (id === undefined || id === null) return false;
+    return this.PHANTOM_TEST_IDS.has(String(id).trim());
+  },
+
   database: {
     settings: {
       currency: "₹",
@@ -519,14 +531,11 @@ const DBManager = {
         const sku = String(item.sku || '').trim();
         const id = String(item.id || '').trim();
         if (!name && !sku) return false;
-        if (id === 'item_1' || id === 'piece_101' || id === 'piece_100' || id === 'piece_200' || id === 'piece_300' || id === 'item_test_event') {
+        // Only purge historical test fixtures by their hardcoded IDs (real items always use item_<timestamp> IDs).
+        // NEVER match on SKU alone: real Mava Gems SKUs like MG-01 / MG-100 must never be purged.
+        if (DBManager.isPhantomTestId(id)) {
           if (!name || name.toLowerCase().includes('test')) return false;
         }
-        if ((id === 'piece_100' && sku === 'MG-100') || (id === 'piece_200' && sku === 'MG-200') || (id === 'piece_300' && sku === 'MG-300')) return false;
-        if (sku === 'MG-01' || sku === 'MG-100' || sku === 'MG-200' || sku === 'MG-300' || sku === 'SKU-101') {
-          if (!name || name.toLowerCase().includes('test')) return false;
-        }
-        if (item.status === 'Reserved' && !name && !sku) return false;
         return true;
       });
     }
@@ -535,9 +544,10 @@ const DBManager = {
     if (Array.isArray(db.stockLedger)) {
       db.stockLedger = db.stockLedger.filter(entry => {
         if (!entry) return false;
-        const sku = String(entry.sku || '').trim();
-        if (sku === 'MG-100' || sku === 'MG-200' || sku === 'MG-300' || sku === 'MG-01' || sku === 'SKU-101') return false;
-        if (sku.toLowerCase().includes('test')) return false;
+        // Only purge ledger events that belong to historical phantom test fixtures (by ID, never by SKU text)
+        if (entry.itemId && DBManager.isPhantomTestId(entry.itemId)) return false;
+        const entryId = String(entry.id || '');
+        if (entryId.startsWith('led_MG-100') || entryId.startsWith('led_MG-200') || entryId.startsWith('led_MG-300')) return false;
         return true;
       });
     }
@@ -694,7 +704,7 @@ const DBManager = {
 
     for (const s of db.jewelrySales) {
       if (!s) continue;
-      if ((s.id === 'item_1' && !s.name) || (s.sku === 'MG-01' && !s.name)) continue;
+      if (!s.name && (DBManager.isPhantomTestId(s.id) || DBManager.isPhantomTestId(s.itemId))) continue;
 
       const catItem = resolveCatalogItem(s.itemId, s.sku);
       if (catItem) {
@@ -801,7 +811,7 @@ const DBManager = {
     const soldItems = items.filter(i => {
       if (!i || i.status !== 'Sold') return false;
       // Skip phantom test items or corrupted items without basic identity
-      if ((i.id === 'item_1' && !i.name) || (i.sku === 'MG-01' && !i.name) || (i.id === 'piece_101' && !i.name)) return false;
+      if (!i.name && DBManager.isPhantomTestId(i.id)) return false;
       if (!i.name && !i.sku) return false;
       return true;
     });
@@ -1015,10 +1025,11 @@ const DBManager = {
     this.emit(`${dbKey}:saved`, { item, id: item.id, collection: firestoreCol });
 
     // Direct Firestore patch in background (only if not a phantom/test item)
+    // Skip cloud push ONLY for nameless/SKU-less corrupt records or hardcoded test fixture IDs.
+    // Real pieces (e.g. SKU MG-01 / MG-100) must ALWAYS sync to Firestore.
     const isPhantomTestItem = (dbKey === 'items') && (
       (!item.name && !item.sku) ||
-      (String(item.id || '').startsWith('piece_100') || String(item.id || '').startsWith('piece_200') || String(item.id || '').startsWith('piece_300')) ||
-      (String(item.sku || '') === 'MG-100' || String(item.sku || '') === 'MG-200' || String(item.sku || '') === 'MG-300' || String(item.sku || '') === 'MG-01')
+      (this.isPhantomTestId(item.id) && (!item.name || String(item.name).toLowerCase().includes('test')))
     );
 
     let cloudPushPromise = null;
@@ -1075,9 +1086,8 @@ const DBManager = {
     const fieldPaths = Object.keys(fieldsPatch);
     if (!fieldPaths.includes('updatedAt')) fieldPaths.push('updatedAt');
 
-    const isPhantomTestPatch = (dbKey === 'items') && (
-      String(itemId).startsWith('piece_100') || String(itemId).startsWith('piece_200') || String(itemId).startsWith('piece_300') || String(itemId) === 'piece_101'
-    );
+    const isPhantomTestPatch = (dbKey === 'items') && this.isPhantomTestId(itemId) &&
+      (!item || !item.name || String(item.name).toLowerCase().includes('test'));
 
     const cloudSync = this._getCloudSync();
     if (cloudSync && cloudSync.isEnabled() && !isPhantomTestPatch) {
@@ -1596,7 +1606,8 @@ const DBManager = {
     }
 
     // Direct push to Firestore in background (skip test events)
-    const isTestSku = sku && (sku === 'MG-100' || sku === 'MG-200' || sku === 'MG-300' || sku === 'MG-01' || sku === 'SKU-101' || sku.toLowerCase().includes('test'));
+    // Skip cloud push only for events tied to hardcoded phantom test fixture IDs (never filter by SKU text)
+    const isTestSku = Boolean(itemId && this.isPhantomTestId(itemId));
     const cloudSync = this._getCloudSync();
     if (cloudSync && cloudSync.isEnabled() && !isTestSku) {
       const { firestoreCol } = this._resolveCollectionNames('stockLedger');

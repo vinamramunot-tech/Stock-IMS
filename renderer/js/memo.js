@@ -1232,7 +1232,9 @@ const MemoController = {
       }) : (memo.date || '—');
 
       let badgeHtml = '';
-      if (memo.status === 'open') {
+      if (memo.status === 'open' && window.MemoCore && typeof MemoCore.renderAgingBadgeHtml === 'function') {
+        badgeHtml = MemoCore.renderAgingBadgeHtml(memo, { thresholdDays: overdueThreshold, activeLabel: 'Active' });
+      } else if (memo.status === 'open') {
         if (daysOpen > overdueThreshold) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);" title="${daysOpen} days open (Overdue)">🚨 Overdue (${daysOpen}d)</span>`;
         } else if (daysOpen >= Math.max(2, overdueThreshold - 3)) {

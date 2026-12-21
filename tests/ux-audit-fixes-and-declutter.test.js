@@ -507,3 +507,60 @@ test('Sprint 2 & 4: Decluttered Navigation, Cards, Modals, Tables, Mobile Cards 
     assert.ok(html.includes('id="toast-alert"') && html.includes('aria-live="polite"'), 'Toast container must declare aria-live region');
   });
 });
+
+// =========================================================================
+// 6. SPRINT 5 — Remaining Medium Issues
+// =========================================================================
+test('Sprint 5: Real SKUs never treated as test data, live PDF pricing, clear labels & shared memo badges', async (t) => {
+  const dbMgrJs = read('renderer/js/db-manager.js');
+
+  const loadDBManager = () => {
+    const ctx = { window: {}, console, setTimeout, clearTimeout, localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(dbMgrJs, ctx);
+    return ctx.DBManager;
+  };
+
+  await t.test('isPhantomTestId matches only hardcoded fixture IDs, never generated item IDs', () => {
+    const DBManager = loadDBManager();
+    for (const id of ['item_1', 'piece_100', 'piece_101', 'piece_200', 'piece_300', 'item_test_event']) {
+      assert.equal(DBManager.isPhantomTestId(id), true, `${id} should be a phantom fixture ID`);
+    }
+    for (const id of ['item_1720000000000', 'item_10', 'piece_1000', null, undefined, '']) {
+      assert.equal(DBManager.isPhantomTestId(id), false, `${id} must NOT be treated as phantom`);
+    }
+  });
+
+  await t.test('db-manager no longer filters, purges, or skips cloud sync by SKU text (MG-01 / MG-100 / SKU-101 / "test")', () => {
+    assert.ok(!/sku === 'MG-0?1?0?0?'/.test(dbMgrJs), 'No SKU equality checks against MG-xx fixtures');
+    assert.ok(!dbMgrJs.includes("sku === 'MG-01'"), 'MG-01 SKU must not be special-cased');
+    assert.ok(!dbMgrJs.includes("sku === 'SKU-101'"), 'SKU-101 must not be special-cased');
+    assert.ok(!dbMgrJs.includes("=== 'MG-100'"), 'MG-100 must not be special-cased');
+    assert.ok(!dbMgrJs.includes("sku.toLowerCase().includes('test')"), 'Ledger entries must not be dropped because the SKU contains "test"');
+  });
+
+  await t.test('PDF/print export prefers live evaluation over stale stored item.sellingPrice', () => {
+    assert.ok(!catalogJs.includes('item.sellingPrice || evaluation.sellingPrice'), 'Print checklist must not prefer stored price');
+    assert.ok(!catalogJs.includes('item.sellingPrice || evalData.sellingPrice'), 'PDF catalog must not prefer stored price');
+    assert.ok(catalogJs.includes('evalData.sellingPrice || evalData.marketCostPrice || item.sellingPrice'), 'PDF catalog must use live price with stored fallback');
+  });
+
+  await t.test('Presentation multiplier is labelled as markup on cost, distinct from Export selling-price multiplier', () => {
+    assert.ok(html.includes('Markup on Cost (× Market Cost Price'), 'Presentation price-mode option/label must say "Markup on Cost"');
+    assert.ok(!html.includes('>Multiplier on Market Cost Price<'), 'Ambiguous "Multiplier on Market Cost Price" option must be renamed');
+    assert.ok(catalogJs.includes('Markup on Cost (× Market Cost Price — not Selling Price)'), 'Dynamic presentation label must match');
+  });
+
+  await t.test('Jewelry memo screens and PDFs show "ON MEMO" instead of "ISSUED"', () => {
+    assert.ok(!jewelryMemoJs.includes("'ISSUED'"), 'No ISSUED status text in memo detail/PDF');
+    assert.ok(!jewelryMemoJs.includes('>ISSUED<'), 'No ISSUED badge in memo detail rows');
+    assert.ok(jewelryMemoJs.includes("open: 'ON MEMO'"), 'Memo PDF line statuses must map open -> ON MEMO');
+  });
+
+  await t.test('Emerald and Jewelry memo lists render open-memo aging badges via shared MemoCore', () => {
+    assert.ok(memoJs.includes('MemoCore.renderAgingBadgeHtml(memo'), 'Emerald memo list must use MemoCore badges');
+    assert.ok(jewelryMemoJs.includes('window.MemoCore.renderAgingBadgeHtml(memo'), 'Jewelry memo list must use MemoCore badges');
+    assert.ok(jewelStoneMemoJs.includes('MemoCore.renderAgingBadgeHtml(memo'), 'Stone memo list must use MemoCore badges');
+  });
+});

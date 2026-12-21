@@ -2545,7 +2545,7 @@ const Catalog = {
 
       const baseSellingPrice = evaluation.baseSellingPrice !== undefined
         ? evaluation.baseSellingPrice
-        : Number(item.sellingPrice || evaluation.sellingPrice || evaluation.marketCostPrice || 0);
+        : Number(evaluation.sellingPrice || evaluation.marketCostPrice || item.sellingPrice || 0);
       const finalPrice = Math.round(evaluation.sellingPrice || (baseSellingPrice * multiplier));
 
       let priceHtml = '';
@@ -2827,7 +2827,7 @@ const Catalog = {
       const evalData = item.evaluation || Calc.evaluateItem(item, goldRate);
       const itemPrice = evalData.multipliedSellingPrice !== undefined
         ? Number(evalData.multipliedSellingPrice)
-        : Number(((item.sellingPrice || evalData.sellingPrice || evalData.marketCostPrice || 0) * multiplier).toFixed(2));
+        : Number(((evalData.sellingPrice || evalData.marketCostPrice || item.sellingPrice || 0) * multiplier).toFixed(2));
 
       groups[catName].totalSelling += itemPrice;
       groups[catName].totalGrossWt += (evalData.totalGrossWeight || item.grossWeight || 0);
@@ -2922,7 +2922,7 @@ const Catalog = {
         const grossWt = evalData.totalGrossWeight || item.grossWeight || 0;
         const itemSellingPrice = evalData.multipliedSellingPrice !== undefined
           ? evalData.multipliedSellingPrice
-          : Number(((item.sellingPrice || evalData.sellingPrice || evalData.marketCostPrice || 0) * multiplier).toFixed(2));
+          : Number(((evalData.sellingPrice || evalData.marketCostPrice || item.sellingPrice || 0) * multiplier).toFixed(2));
 
         // Split text to fit columns cleanly
         const nameLines = doc.splitTextToSize(item.name || 'Unnamed Piece', 40);
@@ -5688,7 +5688,7 @@ const Catalog = {
       const val = parseFloat(multInput.value);
 
       if (multLabel) {
-        multLabel.textContent = "Multiplier on Market Cost Price";
+        multLabel.textContent = "Markup on Cost (× Market Cost Price — not Selling Price)";
       }
 
       if (isNaN(val) || val <= 0) {

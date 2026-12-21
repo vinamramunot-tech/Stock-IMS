@@ -1125,7 +1125,9 @@ const JewelryMemoController = {
       }
 
       let badgeHtml = '';
-      if (memo.status === 'open') {
+      if (memo.status === 'open' && typeof window !== 'undefined' && window.MemoCore && typeof window.MemoCore.renderAgingBadgeHtml === 'function') {
+        badgeHtml = window.MemoCore.renderAgingBadgeHtml(memo, { thresholdDays: overdueThreshold, activeLabel: 'On Memo' });
+      } else if (memo.status === 'open') {
         if (daysOpen > overdueThreshold) {
           badgeHtml = `<span style="display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);" title="${daysOpen} days open (Overdue)">🚨 Overdue (${daysOpen}d)</span>`;
         } else if (daysOpen >= Math.max(2, overdueThreshold - 3)) {
@@ -1242,7 +1244,7 @@ const JewelryMemoController = {
     const dateEl = document.getElementById('jewelry-memo-detail-date');
     if (dateEl) dateEl.textContent = dateFmt;
     const statusEl = document.getElementById('jewelry-memo-detail-status');
-    if (statusEl) statusEl.textContent = memo.status === 'open' ? 'ISSUED' : 'CLOSED';
+    if (statusEl) statusEl.textContent = memo.status === 'open' ? 'ON MEMO' : 'CLOSED';
     const notesEl = document.getElementById('jewelry-memo-detail-notes');
     if (notesEl) notesEl.textContent = memo.notes || '—';
     const valEl = document.getElementById('jewelry-memo-detail-total-value');
@@ -1276,7 +1278,7 @@ const JewelryMemoController = {
           : `<div style="width:36px;height:36px;border-radius:4px;border:1px solid var(--border-light);background:var(--bg-base);display:flex;align-items:center;justify-content:center;color:var(--text-muted);opacity:0.6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
 
         const statusBadge = item.status === 'open'
-          ? `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.18);color:#f59e0b;border:1px solid rgba(245,158,11,0.35);">ISSUED</span>`
+          ? `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.18);color:#f59e0b;border:1px solid rgba(245,158,11,0.35);">ON MEMO</span>`
           : item.status === 'returned'
             ? `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(80,200,120,0.15);color:var(--success-color);">RETURNED</span>`
             : `<span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700;background:rgba(212,175,55,0.15);color:var(--text-gold-dark);">SOLD</span>`;
@@ -2420,7 +2422,7 @@ const JewelryMemoController = {
     doc.text(`Issued To: ${memo.personName || memo.customerName || memo.issuedTo || '—'}`, 14, 38);
     doc.text(`Broker: ${memo.brokerName || '—'}`, 14, 43);
     doc.text(`Issue Date: ${dateFmt}`, 14, 48);
-    doc.text(`Status: ${memo.status === 'open' ? 'ISSUED' : 'CLOSED'}`, 14, 53);
+    doc.text(`Status: ${memo.status === 'open' ? 'ON MEMO' : 'CLOSED'}`, 14, 53);
 
     doc.setDrawColor(200);
     doc.setLineWidth(0.3);
@@ -2472,7 +2474,7 @@ const JewelryMemoController = {
       }
 
       doc.text(category, 115, y + (hasImg ? 4 : 0));
-      doc.text((item.status || 'OPEN').toUpperCase(), 148, y + (hasImg ? 4 : 0));
+      doc.text(({ open: 'ON MEMO', sold: 'SOLD', returned: 'RETURNED' }[String(item.status || 'open').toLowerCase()] || String(item.status || 'ON MEMO').toUpperCase()), 148, y + (hasImg ? 4 : 0));
       doc.text(`Rs ${price.toLocaleString()}`, 196, y + (hasImg ? 4 : 0), { align: 'right' });
       y += rowHeight;
     });
