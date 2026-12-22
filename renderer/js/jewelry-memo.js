@@ -10,6 +10,8 @@ const JewelryMemoController = {
   editingMemoId: null,        // When set, we are editing an existing memo
   lockedMemoItems: [],        // Sold/returned memo items shown read-only during edit
   originalOpenItemIds: [],    // Item IDs that were open at the start of edit (for diffing)
+  pricingMode: 'custom',      // 'custom' (separate ₹ price per item) | 'percent' (% markup applied to all items)
+  markupPercent: 10,          // Default % markup on selling price when in 'percent' mode
 
   /**
    * Returns a Firestore-safe lightweight image reference for memo items.
@@ -111,6 +113,35 @@ const JewelryMemoController = {
     if (btnAddItem) {
       btnAddItem.addEventListener('click', () => this.handleAddItemToSelected());
     }
+
+    // Dual Pricing Mode toggle & global % markup controls
+    const btnModeCustom = document.getElementById('btn-jewelry-memo-mode-custom');
+    if (btnModeCustom) {
+      btnModeCustom.addEventListener('click', () => this.setPricingMode('custom'));
+    }
+    const btnModePercent = document.getElementById('btn-jewelry-memo-mode-percent');
+    if (btnModePercent) {
+      btnModePercent.addEventListener('click', () => this.setPricingMode('percent'));
+    }
+    const markupPctInp = document.getElementById('jewelry-memo-markup-pct');
+    if (markupPctInp) {
+      markupPctInp.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (!isNaN(val)) {
+          this.applyMarkupPercentToAll(val);
+        }
+      });
+    }
+    document.querySelectorAll('.memo-pct-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pct = parseFloat(btn.dataset.pct);
+        if (!isNaN(pct)) {
+          this.pricingMode = 'percent';
+          this._syncPricingModeUI();
+          this.applyMarkupPercentToAll(pct);
+        }
+      });
+    });
 
     // Filter and search in main list
     const statusFilter = document.getElementById('jewelry-memo-filter-status');
@@ -340,6 +371,16 @@ const JewelryMemoController = {
     const saveBtn = document.getElementById('btn-save-jewelry-memo');
     if (saveBtn) saveBtn.textContent = 'Save Changes';
 
+    // Restore memo's pricing mode without mutating existing open line prices until user adjusts %
+    if (memo.pricingMode === 'percent' && memo.markupPercent !== undefined && memo.markupPercent !== null && !isNaN(Number(memo.markupPercent))) {
+      this.pricingMode = 'percent';
+      this.markupPercent = Number(memo.markupPercent);
+    } else {
+      this.pricingMode = 'custom';
+      this.markupPercent = 10;
+    }
+    this._syncPricingModeUI();
+
     // Render tables & refresh picker
     this.filterCreateJewelry();
     this.renderSelectedItemsTable();
@@ -363,8 +404,89 @@ const JewelryMemoController = {
     const catSelect = document.getElementById('jewelry-memo-create-category');
     if (catSelect) catSelect.value = '';
 
+    this.pricingMode = 'custom';
+    this.markupPercent = 10;
+    this._syncPricingModeUI();
+
     this.populateBrokerDatalist();
     this.filterCreateJewelry();
+    this.renderSelectedItemsTable();
+  },
+
+  /**
+   * Computes a jewelry piece's current catalog selling price (base for % markup).
+   */
+  _getStockSellingPrice(item) {
+    const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
+    const evalItem = Calc.evaluateItem(item, goldRate);
+    return Math.round(evalItem ? evalItem.sellingPrice : 0);
+  },
+
+  /**
+   * Synchronizes the Pricing Mode toggle buttons, % controls visibility, input value, and preset chips.
+   */
+  _syncPricingModeUI() {
+    const isPercent = this.pricingMode === 'percent';
+    const btnCustom = document.getElementById('btn-jewelry-memo-mode-custom');
+    const btnPercent = document.getElementById('btn-jewelry-memo-mode-percent');
+    const pctControls = document.getElementById('jewelry-memo-percent-controls');
+    const pctInput = document.getElementById('jewelry-memo-markup-pct');
+
+    if (btnCustom) {
+      btnCustom.classList.toggle('active', !isPercent);
+      btnCustom.setAttribute('aria-selected', String(!isPercent));
+    }
+    if (btnPercent) {
+      btnPercent.classList.toggle('active', isPercent);
+      btnPercent.setAttribute('aria-selected', String(isPercent));
+    }
+    if (pctControls) {
+      pctControls.classList.toggle('hidden', !isPercent);
+    }
+    if (pctInput && Number.isFinite(Number(this.markupPercent))) {
+      pctInput.value = String(this.markupPercent);
+    }
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('.memo-pct-preset').forEach(btn => {
+        const val = parseFloat(btn.dataset.pct);
+        btn.classList.toggle('active', isPercent && !isNaN(val) && Math.abs(val - Number(this.markupPercent)) < 0.001);
+      });
+    }
+  },
+
+  /**
+   * Switches between 'custom' (separate price per item) and 'percent' (% on selling price applied to all items).
+   */
+  setPricingMode(mode) {
+    const normalized = mode === 'percent' ? 'percent' : 'custom';
+    this.pricingMode = normalized;
+    this._syncPricingModeUI();
+
+    if (normalized === 'percent') {
+      const pctInput = document.getElementById('jewelry-memo-markup-pct');
+      const parsed = pctInput ? parseFloat(pctInput.value) : NaN;
+      const pct = !isNaN(parsed) ? parsed : (Number.isFinite(Number(this.markupPercent)) ? Number(this.markupPercent) : 10);
+      this.applyMarkupPercentToAll(pct);
+    } else {
+      // Preserve current calculated prices on items so user can tweak individual pieces freely
+      this.renderSelectedItemsTable();
+    }
+  },
+
+  /**
+   * Applies a single percentage markup/discount on top of each item's selling price across ALL open items together.
+   */
+  applyMarkupPercentToAll(percent) {
+    const pct = Number(percent);
+    const safePct = Number.isFinite(pct) ? pct : 0;
+    this.markupPercent = safePct;
+    this._syncPricingModeUI();
+
+    this.selectedItems.forEach(item => {
+      const stockVal = this._getStockSellingPrice(item);
+      item._memoSellingPrice = Math.round(stockVal * (1 + safePct / 100));
+    });
+
     this.renderSelectedItemsTable();
   },
 
@@ -524,25 +646,30 @@ const JewelryMemoController = {
       return;
     }
 
-    const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
-    const evalItem = Calc.evaluateItem(item, goldRate);
-    const stockPrice = Math.round(evalItem ? evalItem.sellingPrice : 0);
+    const stockPrice = this._getStockSellingPrice(item);
 
     const itemCopy = JSON.parse(JSON.stringify(item));
-    itemCopy._memoSellingPrice = stockPrice;
+    if (this.pricingMode === 'percent') {
+      const pct = Number.isFinite(Number(this.markupPercent)) ? Number(this.markupPercent) : 0;
+      itemCopy._memoSellingPrice = Math.round(stockPrice * (1 + pct / 100));
+    } else {
+      itemCopy._memoSellingPrice = stockPrice;
+    }
 
     this.selectedItems.push(itemCopy);
     this.filterCreateJewelry();
     this.renderSelectedItemsTable();
 
-    // Focus the inline editable quoted-price field for the newly added piece (no blocking prompt popup)
-    const newIdx = this.selectedItems.length - 1;
-    const priceInput = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
-      ? document.querySelector(`.memo-draft-item-price[data-index="${newIdx}"]`)
-      : null;
-    if (priceInput) {
-      priceInput.focus();
-      priceInput.select();
+    // Focus the inline editable quoted-price field in Custom Price mode
+    if (this.pricingMode !== 'percent') {
+      const newIdx = this.selectedItems.length - 1;
+      const priceInput = (typeof document !== 'undefined' && typeof document.querySelector === 'function')
+        ? document.querySelector(`.memo-draft-item-price[data-index="${newIdx}"]`)
+        : null;
+      if (priceInput) {
+        priceInput.focus();
+        priceInput.select();
+      }
     }
   },
 
@@ -560,17 +687,20 @@ const JewelryMemoController = {
       return;
     }
 
-    // Render active / open items with editable selling price and Remove button
+    // Render active / open items with either separate editable ₹ price OR global % markup readout
+    const isPercentMode = this.pricingMode === 'percent';
     this.selectedItems.forEach((item, index) => {
       const evalItem = Calc.evaluateItem(item, goldRate);
       const stockVal = Math.round(evalItem ? evalItem.sellingPrice : 0);
       const currentPrice = item._memoSellingPrice !== undefined ? item._memoSellingPrice : stockVal;
       const diff = currentPrice - stockVal;
+      const effPct = stockVal > 0 ? ((diff / stockVal) * 100) : 0;
       let diffHtml = '';
       if (Math.abs(diff) >= 1) {
         const sign = diff > 0 ? '+' : '-';
         const color = diff > 0 ? '#22c55e' : '#f59e0b';
-        diffHtml = ` <span style="font-size:10px;font-weight:700;color:${color};">(${sign}₹${Math.round(Math.abs(diff)).toLocaleString('en-IN')})</span>`;
+        const pctStr = stockVal > 0 ? ` · ${sign}${Math.abs(effPct).toFixed(1).replace(/\.0$/, '')}%` : '';
+        diffHtml = ` <span style="font-size:10px;font-weight:700;color:${color};">(${sign}₹${Math.round(Math.abs(diff)).toLocaleString('en-IN')}${pctStr})</span>`;
       }
 
       const commVal = typeof item.commission === 'object' ? Number(item.commission.value || 0) : Number(item.commission || 0);
@@ -580,18 +710,33 @@ const JewelryMemoController = {
         ? `<img src="${item.image}" alt="${UI.escapeHtml(item.name)}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--border-light);cursor:pointer;" class="memo-thumb-img">`
         : `<div style="width:36px;height:36px;border-radius:4px;border:1px solid var(--border-light);background:var(--bg-base);display:flex;align-items:center;justify-content:center;color:var(--text-muted);opacity:0.6;"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>`;
 
-      tr.innerHTML = `
-        <td style="padding:6px 10px;text-align:center;">${imgHtml}</td>
-        <td style="padding:8px 12px;font-weight:700;">${UI.escapeHtml(item.sku)}</td>
-        <td style="padding:8px 12px;">${UI.escapeHtml(item.name)}</td>
-        <td style="padding:8px 12px;">${UI.escapeHtml(item.category)}</td>
-        <td style="padding:6px 10px;text-align:right;">
+      const pctSign = Number(this.markupPercent) > 0 ? '+' : '';
+      const pctBadgeColor = Number(this.markupPercent) > 0 ? '#22c55e' : (Number(this.markupPercent) < 0 ? '#f59e0b' : 'var(--text-muted)');
+      const priceCellContent = isPercentMode
+        ? `
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;">
+            <span class="memo-draft-percent-badge" style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(212,175,55,0.14);color:${pctBadgeColor};white-space:nowrap;">${pctSign}${Number(this.markupPercent)}%</span>
+            <strong class="memo-draft-calc-price" data-index="${index}" style="color:var(--text-gold-dark);font-size:13px;font-variant-numeric:tabular-nums;">₹${Math.round(currentPrice).toLocaleString('en-IN')}</strong>
+          </div>
+          <div class="memo-draft-diff-container" style="font-size:10px;color:var(--text-muted);margin-top:2px;">Stock: ₹${stockVal.toLocaleString('en-IN')}${diffHtml}</div>
+          ${commHtml}
+        `
+        : `
           <div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;">
             <span style="font-size:12px;color:var(--text-muted);font-weight:600;">₹</span>
             <input type="number" step="0.01" min="0" class="memo-draft-item-price" data-index="${index}" value="${currentPrice}" style="width:125px;height:28px;text-align:right;padding:2px 6px;border:1px solid var(--text-gold-dark);border-radius:4px;background:var(--bg-base);color:var(--text-gold-dark);font-weight:700;font-size:12px;" title="Quoted price for this client">
           </div>
           <div class="memo-draft-diff-container" style="font-size:10px;color:var(--text-muted);margin-top:2px;">Stock: ₹${stockVal.toLocaleString('en-IN')}${diffHtml}</div>
           ${commHtml}
+        `;
+
+      tr.innerHTML = `
+        <td style="padding:6px 10px;text-align:center;">${imgHtml}</td>
+        <td style="padding:8px 12px;font-weight:700;">${UI.escapeHtml(item.sku)}</td>
+        <td style="padding:8px 12px;">${UI.escapeHtml(item.name)}</td>
+        <td style="padding:8px 12px;">${UI.escapeHtml(item.category)}</td>
+        <td style="padding:6px 10px;text-align:right;">
+          ${priceCellContent}
         </td>
         <td style="padding:8px 12px;text-align:center;">
           <button type="button" class="btn btn-danger btn-small" style="font-size:10px;padding:3px 6px;" data-index="${index}">Remove</button>
@@ -614,7 +759,8 @@ const JewelryMemoController = {
               if (Math.abs(newDiff) >= 1) {
                 const sign = newDiff > 0 ? '+' : '-';
                 const color = newDiff > 0 ? '#22c55e' : '#f59e0b';
-                diffContainer.innerHTML = `Stock: ₹${stockVal.toLocaleString('en-IN')} <span style="font-size:10px;font-weight:700;color:${color};">(${sign}₹${Math.round(Math.abs(newDiff)).toLocaleString('en-IN')})</span>`;
+                const pctStr = stockVal > 0 ? ` · ${sign}${Math.abs((newDiff / stockVal) * 100).toFixed(1).replace(/\.0$/, '')}%` : '';
+                diffContainer.innerHTML = `Stock: ₹${stockVal.toLocaleString('en-IN')} <span style="font-size:10px;font-weight:700;color:${color};">(${sign}₹${Math.round(Math.abs(newDiff)).toLocaleString('en-IN')}${pctStr})</span>`;
               } else {
                 diffContainer.textContent = `Stock: ₹${stockVal.toLocaleString('en-IN')}`;
               }
@@ -668,19 +814,40 @@ const JewelryMemoController = {
 
   updateSelectedTotals() {
     const countEl = document.getElementById('jewelry-memo-item-count');
+    const stockEl = document.getElementById('jewelry-memo-stock-total');
     const valueEl = document.getElementById('jewelry-memo-total-value');
+    const diffEl = document.getElementById('jewelry-memo-total-diff');
     if (!countEl || !valueEl) return;
 
     countEl.textContent = this.selectedItems.length;
 
     const goldRate = DBManager.getSettings().goldRate24kt ? DBManager.getSettings().goldRate24kt.ratePerGram : 0;
-    const totalVal = this.selectedItems.reduce((sum, item) => {
+    let totalStock = 0;
+    let totalVal = 0;
+    this.selectedItems.forEach(item => {
       const evalItem = Calc.evaluateItem(item, goldRate);
-      const price = item._memoSellingPrice !== undefined ? Number(item._memoSellingPrice) : evalItem.sellingPrice;
-      return sum + (isNaN(price) ? 0 : price);
-    }, 0);
+      const stockPrice = Math.round(evalItem ? evalItem.sellingPrice : 0);
+      totalStock += stockPrice;
+      const price = item._memoSellingPrice !== undefined ? Number(item._memoSellingPrice) : stockPrice;
+      totalVal += (isNaN(price) ? 0 : price);
+    });
 
-    valueEl.textContent = `₹${totalVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+    if (stockEl) {
+      stockEl.textContent = `₹${totalStock.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    }
+    valueEl.textContent = `₹${totalVal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+    if (diffEl) {
+      const netDiff = totalVal - totalStock;
+      if (this.selectedItems.length > 0 && Math.abs(netDiff) >= 1) {
+        const sign = netDiff > 0 ? '+' : '-';
+        const pct = totalStock > 0 ? ((netDiff / totalStock) * 100) : 0;
+        const pctStr = totalStock > 0 ? ` · ${sign}${Math.abs(pct).toFixed(1).replace(/\.0$/, '')}%` : '';
+        diffEl.textContent = `(${sign}₹${Math.round(Math.abs(netDiff)).toLocaleString('en-IN')}${pctStr})`;
+        diffEl.style.color = netDiff > 0 ? '#22c55e' : '#f59e0b';
+      } else {
+        diffEl.textContent = '';
+      }
+    }
   },
 
   async handleSaveMemo() {
@@ -826,6 +993,8 @@ const JewelryMemoController = {
       memo.brokerName = brokerName || '—';
       memo.date = date;
       memo.notes = notes;
+      memo.pricingMode = this.pricingMode;
+      memo.markupPercent = this.pricingMode === 'percent' ? Number(this.markupPercent || 0) : null;
       memo.updatedAt = nowIso;
 
       // Save & push the memo FIRST so remote devices (iOS) receive the memo before Issued item updates
@@ -954,6 +1123,8 @@ const JewelryMemoController = {
       updatedAt: createdNow,
       closedAt: null,
       notes,
+      pricingMode: this.pricingMode,
+      markupPercent: this.pricingMode === 'percent' ? Number(this.markupPercent || 0) : null,
       items: memoItems,
       totalValue
     };
