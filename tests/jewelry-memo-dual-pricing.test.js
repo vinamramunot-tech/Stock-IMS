@@ -319,4 +319,131 @@ test('Jewelry Memo Dual Pricing Mode (Separate Price vs % Markup on All Items)',
     assert.equal(JewelryMemoController.markupPercent, 10);
     assert.equal(JewelryMemoController.selectedItems[0]._memoSellingPrice, 440000, 'Historical memo price should stay intact until user actively adjusts %');
   });
+
+  await t.test('4. Print Memo button is visible in Memo Detail header, Print button exists in Preview, and printReceipt clears stale PDFs', () => {
+    // Verify Print Memo button sits in the Memo Detail header (never clipped off-screen by footer overflow)
+    const detailHeaderMatch = htmlCode.match(/id="modal-jewelry-memo-detail"[\s\S]*?<div class="modal-header"[\s\S]*?<\/div>\s*<div class="modal-body">/);
+    assert.ok(detailHeaderMatch, 'Memo detail header block should exist');
+    assert.ok(detailHeaderMatch[0].includes('id="btn-jewelry-memo-print-receipt"'), 'Print Memo button must be in the Memo Detail header');
+
+    // Verify footer wraps cleanly and Print Preview has a direct Print button
+    assert.ok(htmlCode.includes('id="btn-print-preview-now"'), 'Print Preview modal must include a direct Print button');
+    assert.ok(memoCode.includes('btn-print-memo-menu'), 'Memo row overflow menu must include Print Memo');
+
+    // Verify printReceipt clears stale PDF references on other controllers and names the file with the memo number
+    const { ctx } = createMemoEnv(sampleDb());
+    const { JewelryMemoController } = ctx;
+    const fakeDoc = { output: () => 'data:application/pdf;base64,AAAA' };
+    JewelryMemoController.generatePDF = () => fakeDoc;
+    ctx.EmeraldController = { activePdfDocument: { stale: true } };
+    ctx.Catalog = { activePdfDocument: { stale: true } };
+    ctx.StoneController = { activePdfDocument: { stale: true } };
+    ctx.JewelrySalesController = { activePdfDocument: { stale: true } };
+
+    JewelryMemoController.printReceipt({ id: 'm1', memoNumber: 'JM-007', items: [], totalValue: 440000 });
+
+    assert.equal(ctx.EmeraldController.activePdfDocument, null);
+    assert.equal(ctx.Catalog.activePdfDocument, null);
+    assert.equal(ctx.StoneController.activePdfDocument, null);
+    assert.equal(ctx.JewelrySalesController.activePdfDocument, null);
+    assert.equal(JewelryMemoController.activePdfDocument, fakeDoc);
+    assert.equal(ctx.UI.activePdfDocument, fakeDoc);
+    assert.ok(JewelryMemoController.activePdfFilename.includes('JM-007'));
+  });
+
+  await t.test('5. Memo Print PDF includes Gross Wt, Net Wt, Diamond Wt, Other Stones Wt, and Totals row', () => {
+    const db = sampleDb();
+    // Populate realistic jewelry specs on EAR-01 (gross 16.180g, 31.16ct Emerald + 2.28ct Diamond => 33.44ct = 6.688g stones => net 9.492g)
+    db.items[0] = {
+      id: 'p1',
+      sku: 'EAR-01',
+      name: 'Emd Cab & Dia Earrings',
+      category: 'Earrings',
+      status: 'Issued',
+      grossWeight: 16.18,
+      karat: 14.5,
+      metals: [],
+      stones: [{ type: 'Emerald', weight: 31.16, ratePerCarat: 5000 }],
+      diamondsPolki: [{ type: 'Diamond', weight: 2.28, ratePerCarat: 40000 }]
+    };
+    // EAR-03: gross 6.314g, 2.28ct Diamond => 0.456g => net 5.858g, 0 other stones
+    db.items[1] = {
+      id: 'p2',
+      sku: 'EAR-03',
+      name: 'Snowflake Earring',
+      category: 'Earrings',
+      status: 'Issued',
+      grossWeight: 6.314,
+      karat: 14.5,
+      metals: [],
+      stones: [],
+      diamondsPolki: [{ type: 'Diamond', weight: 2.28, ratePerCarat: 40000 }]
+    };
+
+    const { ctx } = createMemoEnv(db);
+    const { JewelryMemoController } = ctx;
+
+    // Verify getMemoItemSpecs math
+    const s1 = JewelryMemoController.getMemoItemSpecs({ itemId: 'p1', sku: 'EAR-01' }, db.items[0]);
+    assert.equal(s1.grossWeight, 16.18);
+    assert.equal(s1.netWeight, 9.492);
+    assert.equal(s1.diamondWeight, 2.28);
+    assert.equal(s1.otherStonesWeight, 31.16);
+    assert.equal(s1.metalPurity, '14.5KT Gold');
+    assert.equal(s1.otherStoneTypes, 'Emerald');
+
+    // Capture all text rendered into jsPDF
+    const printedTexts = [];
+    ctx.jspdf = {
+      jsPDF: function MockJsPDF() {
+        return {
+          setFont() {},
+          setFontSize() {},
+          setDrawColor() {},
+          setLineWidth() {},
+          setTextColor() {},
+          line() {},
+          addPage() {},
+          addImage() {},
+          text(str) { printedTexts.push(String(str)); },
+          output() { return 'data:application/pdf;base64,MOCK'; }
+        };
+      }
+    };
+
+    JewelryMemoController.generatePDF({
+      id: 'memo_spec_1',
+      memoNumber: 'JM-012',
+      personName: 'Abhishek Lodha',
+      brokerName: 'Vinamra',
+      date: '2026-12-22',
+      status: 'open',
+      totalValue: 674883,
+      items: [
+        { itemId: 'p1', sku: 'EAR-01', name: 'Emd Cab & Dia Earrings', category: 'Earrings', sellingPrice: 438645, status: 'open' },
+        { itemId: 'p2', sku: 'EAR-03', name: 'Snowflake Earring', category: 'Earrings', sellingPrice: 236238, status: 'open' }
+      ]
+    });
+
+    // Verify column headers exist
+    assert.ok(printedTexts.includes('Gross Wt'));
+    assert.ok(printedTexts.includes('Net Wt'));
+    assert.ok(printedTexts.includes('Diamond'));
+    assert.ok(printedTexts.includes('Other Stones'));
+
+    // Verify per-item weights & stone types appear
+    assert.ok(printedTexts.includes('16.180 g'), 'Gross weight of EAR-01 should print');
+    assert.ok(printedTexts.includes('9.492 g'), 'Net weight of EAR-01 should print');
+    assert.ok(printedTexts.includes('2.28 ct'), 'Diamond weight should print');
+    assert.ok(printedTexts.includes('31.16 ct'), 'Other stones weight should print');
+    assert.ok(printedTexts.some(t => t.includes('Emerald')), 'Other stone type label should print');
+    assert.ok(printedTexts.includes('6.314 g'), 'Gross weight of EAR-03 should print');
+    assert.ok(printedTexts.includes('5.858 g'), 'Net weight of EAR-03 should print');
+
+    // Verify Totals row sums across both items (Gross: 22.494g, Net: 15.350g, Diamond: 4.56ct, Other Stones: 31.16ct)
+    assert.ok(printedTexts.includes('TOTAL (2 pcs)'));
+    assert.ok(printedTexts.includes('22.494 g'), 'Total gross weight should print');
+    assert.ok(printedTexts.includes('15.350 g'), 'Total net weight should print');
+    assert.ok(printedTexts.includes('4.56 ct'), 'Total diamond weight should print');
+  });
 });

@@ -933,12 +933,19 @@ const JewelryMemoController = {
         const evalItem = Calc.evaluateItem(item, goldRate);
         const mfgCost = (evalItem && evalItem.mfgGrandTotal) ? evalItem.mfgGrandTotal : (item.mfgCostPrice || evalItem.marketCostPrice || 0);
         const customPrice = item._memoSellingPrice !== undefined ? Number(item._memoSellingPrice) : evalItem.sellingPrice;
+        const specs = this.getMemoItemSpecs(item, item);
         memo.items.push({
           itemId: item.id,
           sku: item.sku,
           name: item.name,
           category: item.category,
           image: this._safeMemoItemImage(item.image),
+          grossWeight: specs.grossWeight,
+          netWeight: specs.netWeight,
+          diamondWeight: specs.diamondWeight,
+          otherStonesWeight: specs.otherStonesWeight,
+          metalPurity: specs.metalPurity,
+          otherStoneTypes: specs.otherStoneTypes,
           mfgCost,
           sellingPrice: isNaN(customPrice) ? evalItem.sellingPrice : customPrice,
           status: 'open'
@@ -1096,6 +1103,7 @@ const JewelryMemoController = {
       const evalItem = Calc.evaluateItem(item, goldRate);
       const mfgCost = (evalItem && evalItem.mfgGrandTotal) ? evalItem.mfgGrandTotal : (item.mfgCostPrice || evalItem.marketCostPrice || 0);
       const customPrice = item._memoSellingPrice !== undefined ? Number(item._memoSellingPrice) : evalItem.sellingPrice;
+      const specs = this.getMemoItemSpecs(item, item);
 
       return {
         itemId: item.id,
@@ -1103,6 +1111,12 @@ const JewelryMemoController = {
         name: item.name,
         category: item.category,
         image: this._safeMemoItemImage(item.image),
+        grossWeight: specs.grossWeight,
+        netWeight: specs.netWeight,
+        diamondWeight: specs.diamondWeight,
+        otherStonesWeight: specs.otherStonesWeight,
+        metalPurity: specs.metalPurity,
+        otherStoneTypes: specs.otherStoneTypes,
         mfgCost,
         sellingPrice: isNaN(customPrice) ? evalItem.sellingPrice : customPrice,
         status: 'open' // open | returned | sold
@@ -1342,6 +1356,7 @@ const JewelryMemoController = {
               <button type="button" class="btn btn-secondary btn-small btn-memo-row-overflow" aria-label="More actions for ${UI.escapeHtml(memoNumberDisplay)}" style="padding:3px 8px;font-size:14px;line-height:1;">⋯</button>
               <div class="row-overflow-menu hidden" style="position:absolute;right:0;top:100%;margin-top:4px;min-width:155px;background:var(--bg-card);border:1px solid var(--border-light);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,0.28);z-index:40;padding:4px;display:flex;flex-direction:column;gap:2px;">
                 <button type="button" class="toolbar-overflow-item btn-view-memo-menu">View Details</button>
+                <button type="button" class="toolbar-overflow-item btn-print-memo-menu">🖨️ Print Memo</button>
                 ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-edit-memo-menu">✏️ Edit Memo</button>` : ''}
                 ${memo.status === 'open' ? `<button type="button" class="toolbar-overflow-item btn-return-memo">↩️ Return All</button>` : ''}
                 ${canDelete ? `<button type="button" class="toolbar-overflow-item btn-delete-memo" style="color:var(--danger-red, #ef4444);">🗑️ Delete Memo</button>` : ''}
@@ -1368,6 +1383,8 @@ const JewelryMemoController = {
       if (viewBtn) viewBtn.addEventListener('click', () => this.openMemoDetail(memo.id));
       const viewMenuBtn = tr.querySelector('.btn-view-memo-menu');
       if (viewMenuBtn) viewMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openMemoDetail(memo.id); });
+      const printMenuBtn = tr.querySelector('.btn-print-memo-menu');
+      if (printMenuBtn) printMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.printReceipt(memo); });
       const editMenuBtn = tr.querySelector('.btn-edit-memo-menu');
       if (editMenuBtn) editMenuBtn.addEventListener('click', () => { if (overflowMenu) overflowMenu.classList.add('hidden'); this.openEditMemoModal(memo.id); });
       const retBtn = tr.querySelector('.btn-return-memo');
@@ -2560,7 +2577,16 @@ const JewelryMemoController = {
 
   printReceipt(memo) {
     const doc = this.generatePDF(memo);
+    // Clear stale PDF references on other suites so Save PDF & Print always use this memo
+    if (window.EmeraldController) window.EmeraldController.activePdfDocument = null;
+    if (window.Catalog) window.Catalog.activePdfDocument = null;
+    if (window.StoneController) window.StoneController.activePdfDocument = null;
+    if (window.JewelrySalesController) window.JewelrySalesController.activePdfDocument = null;
+
     this.activePdfDocument = doc;
+    const safeMemoNo = String((memo && memo.memoNumber) || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
+    this.activePdfFilename = `jewelry_memo_${safeMemoNo}_${new Date().toISOString().split('T')[0]}.pdf`;
+    if (window.UI) window.UI.activePdfDocument = doc;
 
     const iframe = document.getElementById('print-preview-iframe');
     if (iframe) {
@@ -2570,6 +2596,92 @@ const JewelryMemoController = {
     UI.openModal('modal-print-preview');
   },
 
+  /**
+   * Computes Gross Weight (g), Net Weight (g), Metal Purity, Diamond/Polki Weight (cts),
+   * and Other Stones Weight (cts) for a memo item using its live catalog item (with snapshot fallback).
+   */
+  getMemoItemSpecs(memoItem, mainItem) {
+    const src = mainItem || memoItem || {};
+    const goldRate = (DBManager.getSettings && DBManager.getSettings().goldRate24kt)
+      ? Number(DBManager.getSettings().goldRate24kt.ratePerGram || 0)
+      : 0;
+
+    const hasLiveDetails = Boolean(
+      mainItem ||
+      (Array.isArray(src.metals) && src.metals.length > 0) ||
+      (Array.isArray(src.stones) && src.stones.length > 0) ||
+      (Array.isArray(src.diamondsPolki) && src.diamondsPolki.length > 0)
+    );
+
+    let grossWeight = 0;
+    let netWeight = 0;
+    let metalPurity = '';
+    let diamondWeight = 0;
+    let otherStonesWeight = 0;
+    const otherStoneTypeSet = new Set();
+
+    const extractWeight = (entry) => {
+      if (!entry) return 0;
+      const w = Number(entry.weight ?? entry.carats ?? entry.cts ?? entry.totalWeight ?? 0);
+      return Number.isFinite(w) && w > 0 ? w : 0;
+    };
+
+    if (hasLiveDetails && typeof Calc !== 'undefined' && typeof Calc.evaluateItem === 'function') {
+      const evalItem = Calc.evaluateItem(src, goldRate);
+      const netMetals = typeof Calc.getNetMetals === 'function' ? Calc.getNetMetals(src) : [];
+
+      grossWeight = Number((evalItem && evalItem.totalGrossWeight) || src.grossWeight || src.grossWt || 0);
+      netWeight = Number((evalItem && evalItem.totalNetMetalWeight) || 0);
+
+      const karats = [...new Set(netMetals.map(m => m && m.karat ? `${m.karat}KT` : '').filter(Boolean))];
+      if (karats.length > 0) {
+        metalPurity = `${karats.join(', ')} Gold`;
+      } else if (src.karat) {
+        metalPurity = `${src.karat}KT Gold`;
+      } else if (memoItem && memoItem.metalPurity) {
+        metalPurity = String(memoItem.metalPurity);
+      }
+
+      // Diamonds & Polki array
+      (src.diamondsPolki || []).forEach(dp => {
+        diamondWeight += extractWeight(dp);
+      });
+
+      // Colored / other stones array (route any Diamond/Polki entries to diamondWeight)
+      (src.stones || []).forEach(st => {
+        const w = extractWeight(st);
+        if (w <= 0) return;
+        const label = String(st.type || st.name || '').trim();
+        if (/diamond|polki/i.test(label)) {
+          diamondWeight += w;
+        } else {
+          otherStonesWeight += w;
+          if (label && label.toLowerCase() !== 'other') {
+            otherStoneTypeSet.add(label);
+          }
+        }
+      });
+    } else {
+      grossWeight = Number(memoItem?.grossWeight || 0);
+      netWeight = Number(memoItem?.netWeight || 0);
+      diamondWeight = Number(memoItem?.diamondWeight || 0);
+      otherStonesWeight = Number(memoItem?.otherStonesWeight || 0);
+      metalPurity = String(memoItem?.metalPurity || '');
+      if (memoItem?.otherStoneTypes) {
+        String(memoItem.otherStoneTypes).split(',').map(s => s.trim()).filter(Boolean).forEach(s => otherStoneTypeSet.add(s));
+      }
+    }
+
+    return {
+      grossWeight: Number((Number.isFinite(grossWeight) ? grossWeight : 0).toFixed(3)),
+      netWeight: Number((Number.isFinite(netWeight) ? netWeight : 0).toFixed(3)),
+      diamondWeight: Number((Number.isFinite(diamondWeight) ? diamondWeight : 0).toFixed(2)),
+      otherStonesWeight: Number((Number.isFinite(otherStonesWeight) ? otherStonesWeight : 0).toFixed(2)),
+      metalPurity,
+      otherStoneTypes: Array.from(otherStoneTypeSet).join(', ')
+    };
+  },
+
   generatePDF(memo) {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF();
@@ -2577,7 +2689,7 @@ const JewelryMemoController = {
     // Receipt header
     doc.setFont("georgia", "bold");
     doc.setFontSize(18);
-    doc.text("JEWEL VAULT - JEWELRY MEMO RECEIPT", 14, 25);
+    doc.text("JEWEL VAULT - JEWELRY MEMO RECEIPT", 14, 22);
 
     let dateFmt = '—';
     if (memo.date) {
@@ -2588,80 +2700,164 @@ const JewelryMemoController = {
     }
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text(`Memo Number: ${memo.memoNumber || '—'}`, 14, 33);
-    doc.text(`Issued To: ${memo.personName || memo.customerName || memo.issuedTo || '—'}`, 14, 38);
-    doc.text(`Broker: ${memo.brokerName || '—'}`, 14, 43);
-    doc.text(`Issue Date: ${dateFmt}`, 14, 48);
-    doc.text(`Status: ${memo.status === 'open' ? 'ON MEMO' : 'CLOSED'}`, 14, 53);
+    doc.setFontSize(9.5);
+    doc.text(`Memo Number: ${memo.memoNumber || '—'}`, 14, 30);
+    doc.text(`Issued To: ${memo.personName || memo.customerName || memo.issuedTo || '—'}`, 14, 35);
+    doc.text(`Broker: ${memo.brokerName || '—'}`, 14, 40);
+    doc.text(`Issue Date: ${dateFmt}`, 125, 30);
+    doc.text(`Status: ${memo.status === 'open' ? 'ON MEMO' : 'CLOSED'}`, 125, 35);
+    doc.text(`Total Pieces: ${(memo.items || []).length}`, 125, 40);
 
-    doc.setDrawColor(200);
-    doc.setLineWidth(0.3);
-    doc.line(14, 57, 196, 57);
+    const drawTableHeader = (startY) => {
+      doc.setDrawColor(180);
+      doc.setLineWidth(0.35);
+      doc.line(14, startY - 4, 196, startY - 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(40, 40, 40);
+      doc.text("SKU / Status", 14, startY);
+      doc.text("Item / Details", 38, startY);
+      doc.text("Gross Wt", 106, startY, { align: 'right' });
+      doc.text("Net Wt", 125, startY, { align: 'right' });
+      doc.text("Diamond", 144, startY, { align: 'right' });
+      doc.text("Other Stones", 165, startY, { align: 'right' });
+      doc.text("Price (INR)", 196, startY, { align: 'right' });
+      doc.line(14, startY + 2.5, 196, startY + 2.5);
+      doc.setTextColor(0, 0, 0);
+      return startY + 7;
+    };
 
-    // Table Header
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
-    doc.text("SKU", 14, 63);
-    doc.text("Description", 40, 63);
-    doc.text("Category", 115, 63);
-    doc.text("Status", 148, 63);
-    doc.text("Selling Price (INR)", 196, 63, { align: 'right' });
+    let y = drawTableHeader(49);
 
-    doc.line(14, 66, 196, 66);
+    let totalGross = 0;
+    let totalNet = 0;
+    let totalDiamond = 0;
+    let totalOtherStones = 0;
+    let computedTotalVal = 0;
 
-    let y = 72;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-
-    (memo.items || []).forEach(item => {
-      const mainItem = DBManager.getItems().find(i => i.id === item.itemId || i.sku === item.sku);
+    const itemsList = memo.items || [];
+    itemsList.forEach((item, idx) => {
+      const mainItem = DBManager.getItems().find(i =>
+        (item.itemId && i.id === item.itemId) ||
+        (item.sku && i.sku && i.sku.trim().toLowerCase() === String(item.sku).trim().toLowerCase())
+      );
+      const specs = this.getMemoItemSpecs(item, mainItem);
       const imgSrc = item.image || (mainItem ? mainItem.image : null);
       const hasImg = imgSrc && typeof imgSrc === 'string' && imgSrc.startsWith('data:image/');
-      const rowHeight = hasImg ? 16 : 7.5;
-
-      if (y + rowHeight > 275) {
-        doc.addPage();
-        y = 25;
-      }
 
       const sku = item.sku || mainItem?.sku || '—';
       const name = item.name || mainItem?.name || 'Unnamed Piece';
       const category = item.category || mainItem?.category || 'Jewelry';
       const price = Number(item.sellingPrice !== undefined ? item.sellingPrice : (mainItem?.sellingPrice || 0));
+      const statusLabel = ({ open: 'ON MEMO', sold: 'SOLD', returned: 'RETURNED' }[String(item.status || 'open').toLowerCase()] || String(item.status || 'ON MEMO').toUpperCase());
 
+      totalGross += specs.grossWeight;
+      totalNet += specs.netWeight;
+      totalDiamond += specs.diamondWeight;
+      totalOtherStones += specs.otherStonesWeight;
+      computedTotalVal += price;
+
+      const metaParts = [category];
+      if (specs.metalPurity) metaParts.push(specs.metalPurity);
+      const metaLine = metaParts.join(' | ');
+      const stonesLine = specs.otherStoneTypes ? `Stones: ${specs.otherStoneTypes}` : '';
+
+      const rowHeight = hasImg ? 18 : (stonesLine ? 13.5 : 11);
+
+      if (y + rowHeight > 268) {
+        doc.addPage();
+        y = drawTableHeader(22);
+      }
+
+      // Col 1: SKU + Status (+ Thumbnail photo if available)
       doc.setFont("helvetica", "bold");
-      doc.text(sku, 14, y + (hasImg ? 4 : 0));
+      doc.setFontSize(8);
+      doc.setTextColor(0, 0, 0);
+      doc.text(String(sku).substring(0, 13), 14, y);
       doc.setFont("helvetica", "normal");
-      doc.text(name.substring(0, hasImg ? 26 : 38), 40, y + (hasImg ? 2 : 0));
+      doc.setFontSize(6.5);
+      doc.setTextColor(110, 110, 110);
+      doc.text(statusLabel, 14, y + 3.5);
 
       if (hasImg) {
         try {
           const format = imgSrc.includes('png') ? 'PNG' : 'JPEG';
-          doc.addImage(imgSrc, format, 40, y + 4, 12, 10);
+          doc.addImage(imgSrc, format, 14, y + 5, 11, 10);
         } catch (e) {
           // ignore PDF image rendering errors gracefully
         }
       }
 
-      doc.text(category, 115, y + (hasImg ? 4 : 0));
-      doc.text(({ open: 'ON MEMO', sold: 'SOLD', returned: 'RETURNED' }[String(item.status || 'open').toLowerCase()] || String(item.status || 'ON MEMO').toUpperCase()), 148, y + (hasImg ? 4 : 0));
-      doc.text(`Rs ${price.toLocaleString()}`, 196, y + (hasImg ? 4 : 0), { align: 'right' });
+      // Col 2: Item Name + Category/Purity + Stone Types
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.setTextColor(0, 0, 0);
+      const trimmedName = String(name).length > 29 ? String(name).substring(0, 28) + '…' : String(name);
+      doc.text(trimmedName, 38, y);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(95, 95, 95);
+      doc.text(metaLine.substring(0, 32), 38, y + 3.8);
+      if (stonesLine) {
+        doc.text(stonesLine.substring(0, 32), 38, y + 7.2);
+      }
+
+      // Col 3..6: Weights (Gross, Net, Diamond, Other Stones)
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(0, 0, 0);
+      doc.text(specs.grossWeight > 0 ? `${specs.grossWeight.toFixed(3)} g` : '—', 106, y, { align: 'right' });
+      doc.text(specs.netWeight > 0 ? `${specs.netWeight.toFixed(3)} g` : '—', 125, y, { align: 'right' });
+      doc.text(specs.diamondWeight > 0 ? `${specs.diamondWeight.toFixed(2)} ct` : '—', 144, y, { align: 'right' });
+      doc.text(specs.otherStonesWeight > 0 ? `${specs.otherStonesWeight.toFixed(2)} ct` : '—', 165, y, { align: 'right' });
+
+      // Col 7: Quoted Selling Price
+      doc.setFont("helvetica", "bold");
+      doc.text(`Rs ${Math.round(price).toLocaleString('en-IN')}`, 196, y, { align: 'right' });
+
+      // Light row divider
+      if (idx < itemsList.length - 1) {
+        doc.setDrawColor(232);
+        doc.setLineWidth(0.2);
+        doc.line(14, y + rowHeight - 3.5, 196, y + rowHeight - 3.5);
+      }
+
       y += rowHeight;
     });
 
-    doc.line(14, y, 196, y);
-    y += 6;
+    // Totals Summary Row
+    if (y + 18 > 278) {
+      doc.addPage();
+      y = 24;
+    }
+
+    doc.setDrawColor(140);
+    doc.setLineWidth(0.4);
+    doc.line(14, y - 1, 196, y - 1);
+    y += 4.5;
+
+    const finalMemoTotal = Number(memo.totalValue) || computedTotalVal;
     doc.setFont("helvetica", "bold");
-    doc.text("Total Memo Value:", 148, y);
-    doc.text(`Rs ${(Number(memo.totalValue) || 0).toLocaleString()}`, 196, y, { align: 'right' });
+    doc.setFontSize(8);
+    doc.setTextColor(0, 0, 0);
+    doc.text(`TOTAL (${itemsList.length} ${itemsList.length === 1 ? 'pc' : 'pcs'})`, 14, y);
+    doc.text(totalGross > 0 ? `${totalGross.toFixed(3)} g` : '—', 106, y, { align: 'right' });
+    doc.text(totalNet > 0 ? `${totalNet.toFixed(3)} g` : '—', 125, y, { align: 'right' });
+    doc.text(totalDiamond > 0 ? `${totalDiamond.toFixed(2)} ct` : '—', 144, y, { align: 'right' });
+    doc.text(totalOtherStones > 0 ? `${totalOtherStones.toFixed(2)} ct` : '—', 165, y, { align: 'right' });
+    doc.text(`Rs ${Math.round(finalMemoTotal).toLocaleString('en-IN')}`, 196, y, { align: 'right' });
+
+    doc.setDrawColor(140);
+    doc.line(14, y + 2.5, 196, y + 2.5);
 
     if (memo.notes) {
-      y += 12;
+      y += 10;
       doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
       doc.text("Notes:", 14, y);
       doc.setFont("helvetica", "normal");
-      doc.text(memo.notes, 14, y + 5, { maxWidth: 180 });
+      doc.text(String(memo.notes), 14, y + 4.5, { maxWidth: 180 });
     }
 
     return doc;

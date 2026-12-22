@@ -280,6 +280,11 @@ const EmeraldController = {
       btn.addEventListener('click', () => UI.closeModal('modal-print-preview'));
     });
 
+    const btnPrintNow = document.getElementById('btn-print-preview-now');
+    if (btnPrintNow) {
+      btnPrintNow.addEventListener('click', () => this.handlePrintPreviewNow());
+    }
+
     const btnSavePdf = document.getElementById('btn-save-print-pdf');
     if (btnSavePdf) {
       btnSavePdf.addEventListener('click', () => this.handleSavePdfClick());
@@ -3116,6 +3121,42 @@ const EmeraldController = {
     return doc;
   },
 
+  handlePrintPreviewNow() {
+    const iframe = document.getElementById('print-preview-iframe');
+    try {
+      if (iframe && iframe.contentWindow && typeof iframe.contentWindow.print === 'function') {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        return;
+      }
+    } catch (e) {
+      console.warn('Direct iframe print fallback:', e.message);
+    }
+
+    const doc = this.activePdfDocument
+      || (window.Catalog && window.Catalog.activePdfDocument)
+      || (window.StoneController && window.StoneController.activePdfDocument)
+      || (window.JewelryMemoController && window.JewelryMemoController.activePdfDocument)
+      || (window.JewelrySalesController && window.JewelrySalesController.activePdfDocument)
+      || (window.UI && window.UI.activePdfDocument)
+      || null;
+
+    if (doc && typeof doc.output === 'function') {
+      try {
+        const blobUrl = doc.output('bloburl');
+        const printWin = window.open(blobUrl, '_blank');
+        if (printWin) {
+          printWin.focus();
+          setTimeout(() => { try { printWin.print(); } catch (_) {} }, 400);
+          return;
+        }
+      } catch (e) {
+        console.warn('PDF blob print fallback failed:', e.message);
+      }
+    }
+    window.print();
+  },
+
   async handleSavePdfClick() {
     // Use the most recently generated PDF document across all suites
     const doc = this.activePdfDocument
@@ -3136,19 +3177,21 @@ const EmeraldController = {
     } else if (window.StoneController && window.StoneController.activePdfDocument) {
       defaultName = `stones_inventory_report_${new Date().toISOString().split('T')[0]}.pdf`;
     } else if (window.JewelryMemoController && window.JewelryMemoController.activePdfDocument) {
-      defaultName = `jewelry_memo_receipt_${new Date().toISOString().split('T')[0]}.pdf`;
+      defaultName = window.JewelryMemoController.activePdfFilename || `jewelry_memo_receipt_${new Date().toISOString().split('T')[0]}.pdf`;
     } else if (window.JewelrySalesController && window.JewelrySalesController.activePdfDocument) {
       defaultName = `jewelry_sales_ledger_${new Date().toISOString().split('T')[0]}.pdf`;
     }
 
     try {
-      const savePath = await window.electronAPI.saveFileDialog(defaultName);
-      if (!savePath) return; // user cancelled/closed dialog
+      if (window.electronAPI && window.electronAPI.saveFileDialog && window.electronAPI.savePdfFile) {
+        const savePath = await window.electronAPI.saveFileDialog(defaultName);
+        if (!savePath) return; // user cancelled/closed dialog
 
-      // Get pdf raw string and convert to base64
-      const pdfBase64 = doc.output('datauristring').split(',')[1];
-
-      await window.electronAPI.savePdfFile(pdfBase64, savePath);
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        await window.electronAPI.savePdfFile(pdfBase64, savePath);
+      } else {
+        doc.save(defaultName);
+      }
       UI.showToast("PDF saved successfully!");
       UI.closeModal('modal-print-preview');
     } catch (err) {
