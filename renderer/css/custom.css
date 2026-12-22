@@ -4119,8 +4119,14 @@ button, a, input, select, label, .product-card, .photo-card, .nav-item, .mobile-
 }
 
 .toolbar-primary-row .search-box {
-  flex: 1 1 240px;
-  min-width: 180px;
+  flex: 1 1 180px;
+  min-width: 150px;
+}
+
+.toolbar-primary-row .btn {
+  padding: 0 12px;
+  height: 40px;
+  white-space: nowrap;
 }
 
 .desktop-filters-toggle-btn {
@@ -4494,18 +4500,16 @@ summary:focus-visible {
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* 3. Sticky Search & Filter Bar while scrolling long catalogs */
+/* 3. Clean Non-Floating Filter Bar (stays docked cleanly above catalog with zero content peeking) */
 .workspace-main .filter-bar {
-  position: sticky;
-  top: -1px;
-  z-index: 25;
-  background: var(--bg-header-glass, var(--bg-base));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  position: relative;
+  z-index: 2;
+  background: var(--bg-card);
   padding: 10px 12px;
-  margin: -10px -12px 14px -12px;
+  margin-bottom: 16px;
   border-radius: var(--radius-md, 10px);
-  border-bottom: 1px solid var(--border-light);
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-subtle);
 }
 
 /* 4. Smooth Desktop Modal Entrance */

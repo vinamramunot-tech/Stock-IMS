@@ -92,9 +92,9 @@ test('Multi-Device UI Integrity (Desktop, iPad/Tablet, iPhone Portrait/Landscape
     assert.ok(styleCss.includes('--danger-red: #DC2626'), 'Semantic crimson danger in Light Mode');
     assert.ok(styleCss.includes('--success-green: #15803D'), 'Semantic emerald success in Light Mode');
 
-    // Tabular numerals & sticky filter bar
+    // Tabular numerals & clean non-floating filter bar (no awkward floating/peeking above bar)
     assert.match(customCss, /font-variant-numeric:\s*tabular-nums/, 'Financial numbers use tabular-nums alignment');
-    assert.match(customCss, /\.workspace-main\s+\.filter-bar\s*\{[^}]*position:\s*sticky/s, 'Filter bar sticks cleanly while scrolling');
+    assert.match(customCss, /\.workspace-main\s+\.filter-bar\s*\{[^}]*position:\s*relative/s, 'Filter bar stays docked cleanly without floating over scrolled cards');
 
     // Discoverable ⌘K pill hidden in Showroom Mode & live mobile sync dot
     assert.match(indexHtml, /id="btn-header-command-palette"[^>]*data-client-hide/, '⌘K Quick Jump button is present and hidden in Showroom Mode');

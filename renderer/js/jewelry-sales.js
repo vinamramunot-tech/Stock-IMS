@@ -202,6 +202,14 @@ const JewelrySalesController = {
   },
 
   /**
+   * Returns only sales records visible in the Sales Data ledger (excludes records
+   * removed from the Sales ledger while kept for financial analytics).
+   */
+  getVisibleSalesRecords() {
+    return this.getSalesRecords().filter(r => r && !r.deletedFromSalesLedger);
+  },
+
+  /**
    * Generates standard price bands from 0 to 50 Cr+
    */
   getPriceBands() {
@@ -275,8 +283,9 @@ const JewelrySalesController = {
 
   renderSalesList() {
     const records = this.getSalesRecords();
+    const visibleSales = records.filter(r => !r.deletedFromSalesLedger);
 
-    // 1. Compute Top Summary Metrics
+    // 1. Compute Top Summary Metrics (includes archived/deleted-from-ledger sales for Analytics)
     const totalRevenue = records.reduce((sum, r) => sum + (Number(r.soldPrice) || 0), 0);
     const totalMfgProfit = records.reduce((sum, r) => sum + (Number(r.mfgProfit !== undefined ? r.mfgProfit : r.profit) || 0), 0);
     const totalReplacementProfit = records.reduce((sum, r) => {
@@ -298,16 +307,16 @@ const JewelrySalesController = {
     // Populate Analyzer Page Top Metrics & Intelligence (unfiltered portfolio totals)
     this.updateMetricsElements('analyzer-sales', totalRevenue, totalMfgProfit, totalReplacementProfit, totalGoldGain, totalPieces, avgDays, avgMonths, avgMonthlyRoi);
     this.renderPriceRangeIntelligence(records, 'analyzer');
-    this.renderCustomerIntelligence(records);
-    this.renderBrokerIntelligence(records);
+    this.renderCustomerIntelligence(visibleSales);
+    this.renderBrokerIntelligence(visibleSales);
 
-    // 3. Filter Table on Sales Page
+    // 3. Filter Table on Sales Page (only active visible Sales ledger records)
     const searchInp = document.getElementById('jewelry-sales-search-input');
     const dateFrom = document.getElementById('jewelry-sales-filter-date-from')?.value || '';
     const dateTo = document.getElementById('jewelry-sales-filter-date-to')?.value || '';
     const query = (searchInp?.value || '').toLowerCase().trim();
 
-    const filtered = records.filter(r => {
+    const filtered = visibleSales.filter(r => {
       if (query) {
         const match =
           (r.sku || '').toLowerCase().includes(query) ||
@@ -422,15 +431,18 @@ const JewelrySalesController = {
           <div style="font-size:10px;font-weight:600;opacity:0.85;">(${mfgSign}${mfgMarginPct.toFixed(1)}%)</div>
         </td>
         <td data-label="Actions" style="text-align:center;">
-          <div style="display:flex;gap:4px;justify-content:center;flex-wrap:nowrap;">
+          <div style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary btn-small btn-toggle-sale-details" style="font-size:10px;padding:3px 7px;white-space:nowrap;" title="Show cost, holding days & replacement profit">
               Details ▾
             </button>
             <button type="button" class="btn btn-secondary btn-small btn-edit-sale-price" style="font-size:10px;padding:3px 7px;white-space:nowrap;" title="Change sale price">
               Edit
             </button>
-            <button type="button" class="btn btn-secondary btn-small btn-return-sale" style="font-size:10px;padding:3px 7px;white-space:nowrap;color:var(--danger-red, #ef4444);border-color:rgba(239,68,68,0.3);" title="Return piece back to In Stock inventory">
+            <button type="button" class="btn btn-secondary btn-small btn-return-sale" style="font-size:10px;padding:3px 7px;white-space:nowrap;color:#f59e0b;border-color:rgba(245,158,11,0.35);" title="Return piece back to In Stock inventory">
               Return
+            </button>
+            <button type="button" class="btn btn-secondary btn-small btn-delete-sale-keep-analytics" style="font-size:10px;padding:3px 7px;white-space:nowrap;color:var(--danger-red, #ef4444);border-color:rgba(239,68,68,0.35);" title="Delete from Sales & wipe buyer info (keeps financial analytics)">
+              Delete
             </button>
           </div>
         </td>
@@ -480,6 +492,11 @@ const JewelrySalesController = {
       const returnBtn = tr.querySelector('.btn-return-sale');
       if (returnBtn) {
         returnBtn.addEventListener('click', () => this.handleReturnSale(sale));
+      }
+
+      const deleteBtn = tr.querySelector('.btn-delete-sale-keep-analytics');
+      if (deleteBtn) {
+        deleteBtn.addEventListener('click', () => this.handleDeleteSaleKeepAnalytics(sale));
       }
 
       fragment.appendChild(tr);
@@ -726,6 +743,153 @@ const JewelrySalesController = {
     });
   },
 
+  /**
+   * Deletes a sale entry from the visible Sales Data ledger and wipes all buyer/party details,
+   * while preserving its financial & velocity metrics for Analytics / Insights and keeping the piece Sold.
+   */
+  async handleDeleteSaleKeepAnalytics(saleRecord) {
+    if (!saleRecord) return;
+
+    const sku = saleRecord.sku || 'N/A';
+    const name = saleRecord.name || 'Jewelry Piece';
+
+    UI.confirm(
+      `Remove "${name}" (${sku}) from Sales Data?\n\n` +
+      `• Buyer name, broker, memo reference, and notes will be permanently erased.\n` +
+      `• Revenue, profit, holding period, and price-band figures will stay in Analytics.\n` +
+      `• The piece will remain marked Sold (it will NOT return to active stock).`,
+      async () => {
+        const nowIso = new Date().toISOString();
+        const enriched = this.enrichSaleRecord(saleRecord);
+
+        if (!DBManager.database.jewelrySales) DBManager.database.jewelrySales = [];
+        if (!DBManager.database.items) DBManager.database.items = [];
+
+        let targetSale = DBManager.database.jewelrySales.find(s =>
+          s && (
+            (saleRecord.id && s.id === saleRecord.id) ||
+            (saleRecord.itemId && s.itemId && String(s.itemId) === String(saleRecord.itemId)) ||
+            (!saleRecord.id && !saleRecord.itemId && saleRecord.sku && s.sku && s.sku.trim().toLowerCase() === String(saleRecord.sku).trim().toLowerCase())
+          )
+        ) || null;
+
+        if (!targetSale) {
+          const canonicalId = saleRecord.itemId
+            ? `jsale_${saleRecord.itemId}`
+            : (saleRecord.id && !String(saleRecord.id).startsWith('legacy_sale_') ? saleRecord.id : `jsale_${Date.now()}`);
+          targetSale = {
+            ...enriched,
+            id: canonicalId,
+            createdAt: saleRecord.createdAt || nowIso
+          };
+          DBManager.database.jewelrySales.push(targetSale);
+        }
+
+        // Lock in financial & velocity metrics so Analytics remains exact after scrubbing buyer info
+        targetSale.saleDate = enriched.saleDate;
+        targetSale.mfgDate = enriched.mfgDate;
+        targetSale.daysElapsed = enriched.daysElapsed;
+        targetSale.monthsElapsed = enriched.monthsElapsed;
+        targetSale.mfgCost = enriched.mfgCost;
+        targetSale.replacementCost = enriched.replacementCost;
+        targetSale.soldPrice = enriched.soldPrice;
+        targetSale.profit = enriched.profit;
+        targetSale.mfgProfit = enriched.mfgProfit;
+        targetSale.marginPct = enriched.marginPct;
+        targetSale.mfgMarginPct = enriched.mfgMarginPct;
+        targetSale.replacementProfit = enriched.replacementProfit;
+        targetSale.replacementMarginPct = enriched.replacementMarginPct;
+        targetSale.goldCommodityGain = enriched.goldCommodityGain;
+        targetSale.monthlyProfitPct = enriched.monthlyProfitPct;
+        if (!targetSale.itemId && saleRecord.itemId) targetSale.itemId = saleRecord.itemId;
+        if (!targetSale.sku && saleRecord.sku) targetSale.sku = saleRecord.sku;
+        if (!targetSale.name && saleRecord.name) targetSale.name = saleRecord.name;
+        if (!targetSale.category && saleRecord.category) targetSale.category = saleRecord.category;
+
+        // Permanently scrub buyer/party details and hide from Sales Data ledger
+        targetSale.deletedFromSalesLedger = true;
+        targetSale.deletedFromSalesAt = nowIso;
+        targetSale.customerName = null;
+        targetSale.brokerName = null;
+        targetSale.memoId = null;
+        targetSale.memoNumber = '—';
+        targetSale.notes = '';
+        targetSale.updatedAt = nowIso;
+
+        if (targetSale.itemSnapshot && typeof targetSale.itemSnapshot === 'object') {
+          targetSale.itemSnapshot.soldTo = null;
+          targetSale.itemSnapshot.soldBroker = null;
+          targetSale.itemSnapshot.issuedTo = null;
+          targetSale.itemSnapshot.issuedBroker = null;
+          targetSale.itemSnapshot.issuedMemoNumber = null;
+          targetSale.itemSnapshot.activeMemoId = null;
+        }
+
+        // Also wipe buyer identity on the linked catalog item while keeping it marked Sold
+        const mainItem = DBManager.database.items.find(i =>
+          i && (
+            (targetSale.itemId && String(i.id) === String(targetSale.itemId)) ||
+            (!targetSale.itemId && targetSale.sku && i.sku && i.sku.trim().toLowerCase() === String(targetSale.sku).trim().toLowerCase())
+          )
+        ) || null;
+
+        if (mainItem) {
+          mainItem.status = 'Sold';
+          if (mainItem.soldPrice === undefined || mainItem.soldPrice === null) mainItem.soldPrice = targetSale.soldPrice;
+          if (!mainItem.soldDate) mainItem.soldDate = targetSale.saleDate;
+          mainItem.activeSaleId = targetSale.id;
+          mainItem.soldTo = null;
+          mainItem.soldBroker = null;
+          mainItem.issuedTo = null;
+          mainItem.issuedBroker = null;
+          mainItem.issuedMemoNumber = null;
+          mainItem.activeMemoId = null;
+          mainItem.updatedAt = nowIso;
+        }
+
+        if (window.DBManager && typeof DBManager.saveItem === 'function') {
+          await DBManager.saveItem('jewel_catalog_jewelry_sales', targetSale);
+          if (mainItem) await DBManager.saveItem('jewel_catalog_items', mainItem);
+        }
+
+        if (window.DBManager && typeof DBManager.addLog === 'function') {
+          DBManager.addLog(
+            'DELETE_SALE_LEDGER',
+            mainItem ? mainItem.id : (targetSale.itemId || targetSale.id),
+            name,
+            `Removed sale entry for ${name} (${sku}) from Sales Data and scrubbed buyer details while retaining analytics.`,
+            []
+          );
+        }
+
+        try {
+          if (window.DBManager && typeof DBManager.saveVault === 'function') {
+            await DBManager.saveVault();
+          }
+          UI.showToast(`Removed ${sku} from Sales Data. Financial analytics preserved.`);
+
+          const tbody = document.getElementById('jewelry-sales-list-tbody');
+          const row = tbody ? tbody.querySelector(`tr[data-sale-id="${saleRecord.id}"]`) : null;
+          const detailRow = tbody ? tbody.querySelector(`tr[data-sale-detail-for="${saleRecord.id}"]`) : null;
+          if (row) {
+            row.classList.add('item-deleting');
+            if (detailRow) detailRow.remove();
+            setTimeout(() => {
+              row.remove();
+              this.renderSalesList();
+              if (window.App && typeof App.refreshAllDisplays === 'function') App.refreshAllDisplays();
+            }, 280);
+          } else {
+            this.renderSalesList();
+            if (window.App && typeof App.refreshAllDisplays === 'function') App.refreshAllDisplays();
+          }
+        } catch (err) {
+          UI.showToast('Error deleting sale entry: ' + err.message, true);
+        }
+      }
+    );
+  },
+
   updateSalesPageMetrics(totalRevenue, totalMfgProfit, totalReplacementProfit, totalGoldGain) {
     const revEl = document.getElementById('sales-page-metric-revenue');
     const mfgProfEl = document.getElementById('sales-page-metric-mfg-profit');
@@ -929,7 +1093,9 @@ const JewelrySalesController = {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    if (!records || records.length === 0) {
+    const activeRecords = (records || []).filter(r => r && !r.deletedFromSalesLedger);
+
+    if (activeRecords.length === 0) {
       if (emptyEl) emptyEl.classList.remove('hidden');
       if (tbody.closest('table')) tbody.closest('table').classList.add('hidden');
       if (badgeEl) badgeEl.textContent = '0 Active Clients';
@@ -949,7 +1115,7 @@ const JewelrySalesController = {
     const customerMap = new Map();
     let totalBusinessRevenue = 0;
 
-    records.forEach(r => {
+    activeRecords.forEach(r => {
       const custName = (r.customerName || 'Direct / Anonymous').trim();
       const price = Number(r.soldPrice) || 0;
       const profit = Number(r.profit) || 0;
@@ -1107,8 +1273,8 @@ const JewelrySalesController = {
       });
     });
 
-    // Map sales data
-    (records || []).forEach(r => {
+    // Map sales data (skip sales deleted from Sales ledger whose buyer/broker details were scrubbed)
+    (records || []).filter(r => r && !r.deletedFromSalesLedger).forEach(r => {
       const broker = (r.brokerName || '').trim();
       if (!broker || broker === '—') return;
       if (!brokerMap.has(broker)) {
@@ -1190,7 +1356,7 @@ const JewelrySalesController = {
   // ── Excel Export ────────────────────────────────────────────────────────────
 
   async exportSalesExcel() {
-    const records = this.getSalesRecords();
+    const records = this.getVisibleSalesRecords();
     if (records.length === 0) {
       UI.showToast('No sales records available to export.', true);
       return;
@@ -1271,7 +1437,7 @@ const JewelrySalesController = {
   // ── Print Sales Report ──────────────────────────────────────────────────────
 
   printSalesReport() {
-    const records = this.getSalesRecords();
+    const records = this.getVisibleSalesRecords();
     if (records.length === 0) {
       UI.showToast('No sales records to print.', true);
       return;

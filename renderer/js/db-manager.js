@@ -697,13 +697,39 @@ const DBManager = {
       return canonicalBonus + ts;
     };
 
+    const scrubbedBuyerFields = new Set(['customerName', 'brokerName', 'memoId', 'memoNumber', 'notes']);
+
+    const enforceScrubbedSale = (saleObj) => {
+      if (!saleObj || !saleObj.deletedFromSalesLedger) return;
+      saleObj.customerName = null;
+      saleObj.brokerName = null;
+      saleObj.memoId = null;
+      saleObj.memoNumber = '—';
+      saleObj.notes = '';
+      if (saleObj.itemSnapshot && typeof saleObj.itemSnapshot === 'object') {
+        saleObj.itemSnapshot.soldTo = null;
+        saleObj.itemSnapshot.soldBroker = null;
+        saleObj.itemSnapshot.issuedTo = null;
+        saleObj.itemSnapshot.issuedBroker = null;
+        saleObj.itemSnapshot.issuedMemoNumber = null;
+        saleObj.itemSnapshot.activeMemoId = null;
+      }
+    };
+
     const mergeMissingSaleFields = (target, source) => {
+      if (source.deletedFromSalesLedger && !target.deletedFromSalesLedger) {
+        target.deletedFromSalesLedger = true;
+        target.deletedFromSalesAt = target.deletedFromSalesAt || source.deletedFromSalesAt || new Date().toISOString();
+        enforceScrubbedSale(target);
+      }
       for (const k of Object.keys(source)) {
+        if (target.deletedFromSalesLedger && scrubbedBuyerFields.has(k)) continue;
         if ((target[k] === undefined || target[k] === null || target[k] === '' || target[k] === '—') &&
             source[k] !== undefined && source[k] !== null && source[k] !== '') {
           target[k] = source[k];
         }
       }
+      if (target.deletedFromSalesLedger) enforceScrubbedSale(target);
     };
 
     for (const s of db.jewelrySales) {
@@ -759,8 +785,13 @@ const DBManager = {
         catItem.status = 'Sold';
         if (!catItem.soldPrice && s.soldPrice) catItem.soldPrice = Number(s.soldPrice);
         if (!catItem.soldDate && s.saleDate) catItem.soldDate = s.saleDate;
-        if (!catItem.soldTo && s.customerName) catItem.soldTo = s.customerName;
-        if (!catItem.soldBroker && s.brokerName && s.brokerName !== '—') catItem.soldBroker = s.brokerName;
+        if (s.deletedFromSalesLedger) {
+          catItem.soldTo = null;
+          catItem.soldBroker = null;
+        } else {
+          if (!catItem.soldTo && s.customerName) catItem.soldTo = s.customerName;
+          if (!catItem.soldBroker && s.brokerName && s.brokerName !== '—') catItem.soldBroker = s.brokerName;
+        }
         catItem.activeSaleId = s.id || null;
         catItem.sno = null;
       }
@@ -899,8 +930,15 @@ const DBManager = {
         if (!sale.sku && item.sku) sale.sku = item.sku;
         if (!sale.name && item.name) sale.name = item.name;
         if (!sale.category && item.category) sale.category = item.category;
-        if (!sale.memoId && memoInfo) sale.memoId = memoInfo.memo.id;
-        if ((!sale.memoNumber || sale.memoNumber === '—') && memoInfo) sale.memoNumber = memoInfo.memo.memoNumber;
+        if (sale.deletedFromSalesLedger) {
+          // Preserve buyer/party scrub — never re-hydrate buyer, broker, or memo link from memos/items
+          enforceScrubbedSale(sale);
+          item.soldTo = null;
+          item.soldBroker = null;
+        } else {
+          if (!sale.memoId && memoInfo) sale.memoId = memoInfo.memo.id;
+          if ((!sale.memoNumber || sale.memoNumber === '—') && memoInfo) sale.memoNumber = memoInfo.memo.memoNumber;
+        }
         if (!sale.replacementCost) sale.replacementCost = replacementCost;
         if (!sale.replacementProfit) sale.replacementProfit = replacementProfit;
         if (!sale.replacementMarginPct) sale.replacementMarginPct = replacementMarginPct;

@@ -406,8 +406,13 @@ const Catalog = {
           itemCopy.status = 'Sold';
           itemCopy.soldPrice = sale.soldPrice || itemCopy.soldPrice;
           itemCopy.soldDate = sale.saleDate || itemCopy.soldDate;
-          itemCopy.soldTo = sale.customerName || itemCopy.soldTo;
-          itemCopy.soldBroker = sale.brokerName || itemCopy.soldBroker;
+          if (sale.deletedFromSalesLedger) {
+            itemCopy.soldTo = null;
+            itemCopy.soldBroker = null;
+          } else {
+            itemCopy.soldTo = sale.customerName || itemCopy.soldTo;
+            itemCopy.soldBroker = sale.brokerName || itemCopy.soldBroker;
+          }
           items.push(itemCopy);
           existingIds.add(itemCopy.id);
           if (itemCopy.sku) existingSkus.add(itemCopy.sku.toLowerCase());
@@ -423,8 +428,8 @@ const Catalog = {
             status: 'Sold',
             soldPrice: sale.soldPrice,
             soldDate: sale.saleDate,
-            soldTo: sale.customerName,
-            soldBroker: sale.brokerName,
+            soldTo: sale.deletedFromSalesLedger ? null : sale.customerName,
+            soldBroker: sale.deletedFromSalesLedger ? null : sale.brokerName,
             mfgCostPrice: sale.mfgCost,
             mfgDate: sale.mfgDate,
             metals: [],
@@ -1118,6 +1123,7 @@ const Catalog = {
 
     const clientMap = new Map();
     sales.forEach(s => {
+      if (!s || s.deletedFromSalesLedger) return;
       const name = (s.customerName || '').trim();
       if (!name || name === 'Direct / Anonymous') return;
       if (!clientMap.has(name)) {
