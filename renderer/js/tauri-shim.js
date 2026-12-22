@@ -512,6 +512,17 @@
         resolve(null);
         return;
       }
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = setTimeout(() => {
+        console.warn("IndexedDB open timed out; continuing without IDB cache");
+        done(null);
+      }, 2000);
       try {
         const req = indexedDB.open(IDB_NAME, IDB_VERSION);
         req.onupgradeneeded = (e) => {
@@ -522,15 +533,19 @@
         };
         req.onsuccess = (e) => {
           cachedIDB = e.target.result;
-          resolve(cachedIDB);
+          done(cachedIDB);
         };
         req.onerror = (e) => {
           console.warn("IndexedDB open error:", e);
-          resolve(null);
+          done(null);
+        };
+        req.onblocked = () => {
+          console.warn("IndexedDB open blocked; continuing without IDB cache");
+          done(null);
         };
       } catch (e) {
         console.warn("IndexedDB exception:", e);
-        resolve(null);
+        done(null);
       }
     });
   }
@@ -540,14 +555,22 @@
       const db = await openIndexedDB();
       if (!db) return null;
       return new Promise((resolve) => {
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
+        const timer = setTimeout(() => done(null), 2000);
         try {
           const tx = db.transaction(IDB_STORE, 'readonly');
           const store = tx.objectStore(IDB_STORE);
           const req = store.get(key);
-          req.onsuccess = () => resolve(req.result || null);
-          req.onerror = () => resolve(null);
+          req.onsuccess = () => done(req.result || null);
+          req.onerror = () => done(null);
         } catch (e) {
-          resolve(null);
+          done(null);
         }
       });
     } catch (e) {
@@ -560,14 +583,22 @@
       const db = await openIndexedDB();
       if (!db) return false;
       return new Promise((resolve) => {
+        let settled = false;
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        };
+        const timer = setTimeout(() => done(false), 2000);
         try {
           const tx = db.transaction(IDB_STORE, 'readwrite');
           const store = tx.objectStore(IDB_STORE);
           const req = store.put(value, key);
-          req.onsuccess = () => resolve(true);
-          req.onerror = () => resolve(false);
+          req.onsuccess = () => done(true);
+          req.onerror = () => done(false);
         } catch (e) {
-          resolve(false);
+          done(false);
         }
       });
     } catch (e) {
@@ -839,11 +870,12 @@
       const core = getTauriCore();
       if (core) {
         try {
-          const res = await safeInvoke('read_vault', { custom_path: customPath, customPath }, 6000);
+          const res = await safeInvoke('read_vault', { custom_path: customPath, customPath }, 15000);
           if (res && res.exists && res.data) {
             const jsonStr = await parseVaultPayload(res.data);
             if (jsonStr) {
-              try { await idbSet("vault_" + fileName, jsonStr); } catch (_) {}
+              // Cache to IndexedDB asynchronously so IDB never delays startup
+              idbSet("vault_" + fileName, jsonStr).catch(() => {});
               return { exists: true, data: jsonStr, path: res.path || customPath || fileName };
             }
             return res;

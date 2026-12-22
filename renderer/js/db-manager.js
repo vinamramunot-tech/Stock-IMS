@@ -383,10 +383,12 @@ const DBManager = {
   /**
    * Load the user-specified database file from the filesystem.
    */
-  async loadVault(customPath) {
+  async loadVault(customPath, preloadedFileInfo = null) {
     if (!customPath) throw new Error("No database file path specified.");
     try {
-      const fileInfo = await window.electronAPI.readVault(customPath);
+      const fileInfo = (preloadedFileInfo && preloadedFileInfo.exists)
+        ? preloadedFileInfo
+        : await window.electronAPI.readVault(customPath);
       
       if (!fileInfo.exists) {
         throw new Error("The specified database file does not exist.");

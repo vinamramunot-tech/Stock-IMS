@@ -425,6 +425,10 @@ const Startup = {
       ws.classList.remove('hidden');
       ws.style.display = '';
     }
+    // Immediately put the UI shell into Jewelry Suite -> Catalog so raw Insights & other suites never flash on boot
+    if (window.App && typeof window.App.launchApp === 'function') {
+      try { window.App.launchApp('jewelry'); } catch (_) {}
+    }
 
     if (window.DBManager) DBManager._isBooting = true;
     try {
@@ -444,7 +448,7 @@ const Startup = {
       } catch (_) {}
 
       if (fileInfo && fileInfo.exists) {
-        await this.bootstrapDatabase(activePath);
+        await this.bootstrapDatabase(activePath, fileInfo);
         return;
       }
 
@@ -695,13 +699,13 @@ const Startup = {
   /**
    * Bootstrap Database loading routine.
    */
-  async bootstrapDatabase(customPath) {
+  async bootstrapDatabase(customPath, preloadedFileInfo = null) {
     if (!customPath) {
       await this.showStartupScreen();
       return;
     }
     try {
-      const loadResult = await DBManager.loadVault(customPath);
+      const loadResult = await DBManager.loadVault(customPath, preloadedFileInfo);
       
       if (loadResult.success) {
         this.hideStartupScreen();

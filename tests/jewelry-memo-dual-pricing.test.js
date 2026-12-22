@@ -475,5 +475,13 @@ test('Jewelry Memo Dual Pricing Mode (Separate Price vs % Markup on All Items)',
     assert.ok(rustCode.includes('async fn print_pdf_file'), 'Rust backend must define print_pdf_file');
     assert.ok(shimCode.includes('printCurrentWindow:'), 'tauri-shim must expose printCurrentWindow');
     assert.ok(shimCode.includes('printPdfFile:'), 'tauri-shim must expose printPdfFile');
+
+    // Verify EmeraldController.handlePrintPreviewNow routes Tauri desktop directly to printPdfFile (not WKWebView no-op printCurrentWindow)
+    const emeraldCode = fs.readFileSync(path.join(__dirname, '../renderer/js/emerald.js'), 'utf8');
+    const printIdx = emeraldCode.indexOf('async handlePrintPreviewNow()');
+    const saveIdx = emeraldCode.indexOf('async handleSavePdfClick()', printIdx);
+    const handlerBody = emeraldCode.slice(printIdx, saveIdx);
+    assert.ok(handlerBody.includes('window.electronAPI.printPdfFile'), 'Tauri desktop print must call printPdfFile');
+    assert.ok(!handlerBody.includes('printCurrentWindow'), 'Tauri desktop print must NOT rely on macOS WKWebView no-op printCurrentWindow');
   });
 });

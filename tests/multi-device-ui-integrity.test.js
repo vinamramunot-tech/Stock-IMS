@@ -103,4 +103,16 @@ test('Multi-Device UI Integrity (Desktop, iPad/Tablet, iPhone Portrait/Landscape
     assert.match(startupJs, /initPullToRefresh\s*\(\)/, 'Startup wires non-invasive touch pull-to-refresh');
     assert.match(appJs, /btn-header-command-palette/, 'App wires header Quick Jump button to Command Palette');
   });
+
+  await t.test('7. Clean Boot State: no stacked Insights+Catalog flash, single vault read, and IDB timeout protection', () => {
+    const tauriShimJs = fs.readFileSync(path.join(__dirname, '../renderer/js/tauri-shim.js'), 'utf8');
+    const dbManagerJs = fs.readFileSync(path.join(__dirname, '../renderer/js/db-manager.js'), 'utf8');
+
+    assert.ok(indexHtml.includes('<div id="tab-jewelry-analyzer" class="tab-content hidden">'), 'Insights tab starts hidden on initial load');
+    assert.ok(indexHtml.includes('<div id="tab-catalog" class="tab-content active">'), 'Catalog tab is the sole active tab on initial load');
+    assert.ok(indexHtml.includes('<div class="sidebar-app-group hidden" data-app-group="emerald">'), 'Emerald sidebar group starts hidden on initial load');
+    assert.ok(indexHtml.includes('<div class="sidebar-app-group hidden" data-app-group="stone">'), 'Loose Stones sidebar group starts hidden on initial load');
+    assert.ok(tauriShimJs.includes('req.onblocked'), 'IndexedDB open handles onblocked to prevent WKWebView startup hangs');
+    assert.ok(dbManagerJs.includes('preloadedFileInfo = null'), 'DBManager.loadVault reuses preloaded fileInfo to avoid double vault reads on boot');
+  });
 });

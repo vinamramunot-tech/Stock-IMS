@@ -3152,12 +3152,31 @@ const EmeraldController = {
       }
     }
 
-    // 2. Jewelry Memo Receipt: populate crisp print-only HTML stage and invoke native OS print dialog
+    // 2. Tauri Desktop (macOS / Windows / Linux): open the exact PDF natively in Preview / system PDF viewer.
+    //    NOTE: On macOS Tauri v2 (WKWebView), WebviewWindow::print() & window.print() silently no-op,
+    //    so printPdfFile is the primary reliable native print path for ALL reports including Jewelry Memos.
+    if (isTauriDesktop && doc && window.electronAPI && typeof window.electronAPI.printPdfFile === 'function') {
+      try {
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        const opened = await window.electronAPI.printPdfFile(pdfBase64, defaultFilename);
+        if (opened) {
+          const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent || '');
+          if (window.UI && typeof UI.showToast === 'function') {
+            UI.showToast(isMac ? 'Opened in Preview — press ⌘P to print.' : 'Opened PDF for printing.');
+          }
+          return;
+        }
+      } catch (e) {
+        console.warn('Tauri printPdfFile failed:', e.message);
+      }
+    }
+
+    // 3. Web Browser — Jewelry Memo Receipt: populate crisp print-only HTML stage and invoke browser window.print()
     const memoToPrint = (window.JewelryMemoController && doc && doc === window.JewelryMemoController.activePdfDocument && window.JewelryMemoController.activeMemoForPrint)
       ? window.JewelryMemoController.activeMemoForPrint
       : null;
 
-    if (memoToPrint && typeof window.JewelryMemoController.buildPrintableMemoHtml === 'function') {
+    if (!isTauriDesktop && memoToPrint && typeof window.JewelryMemoController.buildPrintableMemoHtml === 'function') {
       let stage = document.getElementById('native-print-stage');
       if (!stage && document.body) {
         stage = document.createElement('div');
@@ -3175,45 +3194,13 @@ const EmeraldController = {
         };
         window.addEventListener('afterprint', cleanup);
 
-        // Wait one frame for layout & images to paint before triggering native print
         await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 40)));
-
-        // On Tauri macOS/Windows/Linux, window.print() is a no-op in WKWebView — use Rust WebviewWindow::print()!
-        if (isTauriDesktop && window.electronAPI && typeof window.electronAPI.printCurrentWindow === 'function') {
-          const printed = await window.electronAPI.printCurrentWindow();
-          if (printed) return;
-        }
-
-        // Fallback on Tauri if Rust binary hasn't been rebuilt yet: open exact PDF in Preview / system PDF viewer
-        if (isTauriDesktop && doc && window.electronAPI && typeof window.electronAPI.printPdfFile === 'function') {
-          const pdfBase64 = doc.output('datauristring').split(',')[1];
-          const opened = await window.electronAPI.printPdfFile(pdfBase64, defaultFilename);
-          if (opened) {
-            cleanup();
-            return;
-          }
-        }
-
-        // Standard Browser (Safari, Chrome, Edge, Firefox)
-        if (!isTauriDesktop) {
-          window.print();
-          return;
-        }
+        window.print();
+        return;
       }
     }
 
-    // 3. Tauri Desktop (Catalog / Emerald / Stone / Sales PDFs, or fallback): open exact PDF in Preview / PDF viewer
-    if (isTauriDesktop && doc && window.electronAPI && typeof window.electronAPI.printPdfFile === 'function') {
-      try {
-        const pdfBase64 = doc.output('datauristring').split(',')[1];
-        const opened = await window.electronAPI.printPdfFile(pdfBase64, defaultFilename);
-        if (opened) return;
-      } catch (e) {
-        console.warn('Tauri printPdfFile failed:', e.message);
-      }
-    }
-
-    // 4. Browser fallback for non-memo PDFs: open same-origin Blob URL with autoPrint()
+    // 4. Web Browser fallback for non-memo PDFs: open same-origin Blob URL with autoPrint()
     if (doc && typeof doc.output === 'function') {
       try {
         if (typeof doc.autoPrint === 'function') doc.autoPrint();

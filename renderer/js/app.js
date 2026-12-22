@@ -4,7 +4,7 @@
  */
 
 const App = {
-  activeTab: 'tab-jewelry-analyzer',
+  activeTab: 'tab-catalog',
 
   async init() {
     // 1. Pre-load saved CloudSync credentials BEFORE Startup/Settings boot so saved Firebase config is immediately active
