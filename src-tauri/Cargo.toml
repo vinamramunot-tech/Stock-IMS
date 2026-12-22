@@ -1,6 +1,6 @@
 [package]
 name = "jewel-vault"
-version = "15.0.3"
+version = "15.1.0"
 description = "Premium, secure desktop stock management for jewelry inventory."
 authors = ["Antigravity"]
 license = "ISC"
