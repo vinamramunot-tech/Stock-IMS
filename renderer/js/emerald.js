@@ -3166,8 +3166,16 @@ const EmeraldController = {
           }
           return;
         }
+        if (window.UI && typeof UI.showToast === 'function') {
+          UI.showToast('Could not launch Preview for printing. Try Save PDF File instead.', true);
+        }
+        return;
       } catch (e) {
         console.warn('Tauri printPdfFile failed:', e.message);
+        if (window.UI && typeof UI.showToast === 'function') {
+          UI.showToast('Print failed: ' + (e.message || 'Please use Save PDF File.'), true);
+        }
+        return;
       }
     }
 

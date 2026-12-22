@@ -476,6 +476,11 @@ test('Jewelry Memo Dual Pricing Mode (Separate Price vs % Markup on All Items)',
     assert.ok(shimCode.includes('printCurrentWindow:'), 'tauri-shim must expose printCurrentWindow');
     assert.ok(shimCode.includes('printPdfFile:'), 'tauri-shim must expose printPdfFile');
 
+    // Verify Tauri v2 ACL allowlist explicitly permits print_pdf_file and print_current_window
+    const permToml = fs.readFileSync(path.join(__dirname, '../src-tauri/permissions/allow-db-commands.toml'), 'utf8');
+    assert.ok(permToml.includes('"print_pdf_file"'), 'Tauri ACL must allow print_pdf_file');
+    assert.ok(permToml.includes('"print_current_window"'), 'Tauri ACL must allow print_current_window');
+
     // Verify EmeraldController.handlePrintPreviewNow routes Tauri desktop directly to printPdfFile (not WKWebView no-op printCurrentWindow)
     const emeraldCode = fs.readFileSync(path.join(__dirname, '../renderer/js/emerald.js'), 'utf8');
     const printIdx = emeraldCode.indexOf('async handlePrintPreviewNow()');

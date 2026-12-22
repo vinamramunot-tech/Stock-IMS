@@ -17,5 +17,7 @@ allow = [
   "import_db_file",
   "save_file_dialog",
   "save_pdf_file",
+  "print_current_window",
+  "print_pdf_file",
   "convert_heic_to_jpeg"
 ]
