@@ -277,12 +277,18 @@ const EmeraldController = {
     // Print Preview Modal listeners
     const previewCloseTriggers = document.querySelectorAll('.modal-close-trigger-print-preview');
     previewCloseTriggers.forEach(btn => {
-      btn.addEventListener('click', () => UI.closeModal('modal-print-preview'));
+      btn.addEventListener('click', () => {
+        if (window.JewelryMemoController) window.JewelryMemoController.activeMemoForPrint = null;
+        if (document.body) document.body.classList.remove('print-stage-active');
+        const stage = document.getElementById('native-print-stage');
+        if (stage) stage.innerHTML = '';
+        UI.closeModal('modal-print-preview');
+      });
     });
 
     const btnPrintNow = document.getElementById('btn-print-preview-now');
     if (btnPrintNow) {
-      btnPrintNow.addEventListener('click', () => this.handlePrintPreviewNow());
+      btnPrintNow.onclick = () => this.handlePrintPreviewNow();
     }
 
     const btnSavePdf = document.getElementById('btn-save-print-pdf');
@@ -3121,7 +3127,111 @@ const EmeraldController = {
     return doc;
   },
 
-  handlePrintPreviewNow() {
+  async handlePrintPreviewNow() {
+    const doc = this.activePdfDocument
+      || (window.Catalog && window.Catalog.activePdfDocument)
+      || (window.StoneController && window.StoneController.activePdfDocument)
+      || (window.JewelryMemoController && window.JewelryMemoController.activePdfDocument)
+      || (window.JewelrySalesController && window.JewelrySalesController.activePdfDocument)
+      || (window.UI && window.UI.activePdfDocument)
+      || null;
+
+    const defaultFilename = (window.JewelryMemoController && doc && doc === window.JewelryMemoController.activePdfDocument && window.JewelryMemoController.activePdfFilename)
+      || `report_${new Date().toISOString().split('T')[0]}.pdf`;
+    const isMobile = typeof window.isMobilePlatform === 'function' && window.isMobilePlatform();
+    const isTauriDesktop = Boolean(window.__TAURI__ || window.__TAURI_INTERNALS__);
+
+    // 1. Mobile (iOS Capacitor / Android): open native Share / AirPrint sheet directly with the PDF
+    if (isMobile && doc && window.electronAPI && typeof window.electronAPI.savePdfFile === 'function') {
+      try {
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        await window.electronAPI.savePdfFile(pdfBase64, 'MOBILE_SHARE_PATH:' + defaultFilename);
+        return;
+      } catch (e) {
+        console.warn('Mobile print/share fallback:', e.message);
+      }
+    }
+
+    // 2. Jewelry Memo Receipt: populate crisp print-only HTML stage and invoke native OS print dialog
+    const memoToPrint = (window.JewelryMemoController && doc && doc === window.JewelryMemoController.activePdfDocument && window.JewelryMemoController.activeMemoForPrint)
+      ? window.JewelryMemoController.activeMemoForPrint
+      : null;
+
+    if (memoToPrint && typeof window.JewelryMemoController.buildPrintableMemoHtml === 'function') {
+      let stage = document.getElementById('native-print-stage');
+      if (!stage && document.body) {
+        stage = document.createElement('div');
+        stage.id = 'native-print-stage';
+        document.body.appendChild(stage);
+      }
+      if (stage) {
+        stage.innerHTML = window.JewelryMemoController.buildPrintableMemoHtml(memoToPrint);
+        document.body.classList.add('print-stage-active');
+
+        const cleanup = () => {
+          document.body.classList.remove('print-stage-active');
+          stage.innerHTML = '';
+          window.removeEventListener('afterprint', cleanup);
+        };
+        window.addEventListener('afterprint', cleanup);
+
+        // Wait one frame for layout & images to paint before triggering native print
+        await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 40)));
+
+        // On Tauri macOS/Windows/Linux, window.print() is a no-op in WKWebView — use Rust WebviewWindow::print()!
+        if (isTauriDesktop && window.electronAPI && typeof window.electronAPI.printCurrentWindow === 'function') {
+          const printed = await window.electronAPI.printCurrentWindow();
+          if (printed) return;
+        }
+
+        // Fallback on Tauri if Rust binary hasn't been rebuilt yet: open exact PDF in Preview / system PDF viewer
+        if (isTauriDesktop && doc && window.electronAPI && typeof window.electronAPI.printPdfFile === 'function') {
+          const pdfBase64 = doc.output('datauristring').split(',')[1];
+          const opened = await window.electronAPI.printPdfFile(pdfBase64, defaultFilename);
+          if (opened) {
+            cleanup();
+            return;
+          }
+        }
+
+        // Standard Browser (Safari, Chrome, Edge, Firefox)
+        if (!isTauriDesktop) {
+          window.print();
+          return;
+        }
+      }
+    }
+
+    // 3. Tauri Desktop (Catalog / Emerald / Stone / Sales PDFs, or fallback): open exact PDF in Preview / PDF viewer
+    if (isTauriDesktop && doc && window.electronAPI && typeof window.electronAPI.printPdfFile === 'function') {
+      try {
+        const pdfBase64 = doc.output('datauristring').split(',')[1];
+        const opened = await window.electronAPI.printPdfFile(pdfBase64, defaultFilename);
+        if (opened) return;
+      } catch (e) {
+        console.warn('Tauri printPdfFile failed:', e.message);
+      }
+    }
+
+    // 4. Browser fallback for non-memo PDFs: open same-origin Blob URL with autoPrint()
+    if (doc && typeof doc.output === 'function') {
+      try {
+        if (typeof doc.autoPrint === 'function') doc.autoPrint();
+        const blob = doc.output('blob');
+        if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          const blobUrl = URL.createObjectURL(blob);
+          const printWin = window.open(blobUrl, '_blank');
+          if (printWin) {
+            printWin.focus();
+            setTimeout(() => { try { printWin.print(); } catch (_) {} }, 500);
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('PDF blob print fallback failed:', e.message);
+      }
+    }
+
     const iframe = document.getElementById('print-preview-iframe');
     try {
       if (iframe && iframe.contentWindow && typeof iframe.contentWindow.print === 'function') {
@@ -3133,28 +3243,9 @@ const EmeraldController = {
       console.warn('Direct iframe print fallback:', e.message);
     }
 
-    const doc = this.activePdfDocument
-      || (window.Catalog && window.Catalog.activePdfDocument)
-      || (window.StoneController && window.StoneController.activePdfDocument)
-      || (window.JewelryMemoController && window.JewelryMemoController.activePdfDocument)
-      || (window.JewelrySalesController && window.JewelrySalesController.activePdfDocument)
-      || (window.UI && window.UI.activePdfDocument)
-      || null;
-
-    if (doc && typeof doc.output === 'function') {
-      try {
-        const blobUrl = doc.output('bloburl');
-        const printWin = window.open(blobUrl, '_blank');
-        if (printWin) {
-          printWin.focus();
-          setTimeout(() => { try { printWin.print(); } catch (_) {} }, 400);
-          return;
-        }
-      } catch (e) {
-        console.warn('PDF blob print fallback failed:', e.message);
-      }
+    if (typeof window.print === 'function') {
+      window.print();
     }
-    window.print();
   },
 
   async handleSavePdfClick() {

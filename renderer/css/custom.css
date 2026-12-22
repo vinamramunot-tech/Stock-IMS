@@ -4791,6 +4791,148 @@ body.light-mode .memo-pricing-mode-btn.active {
   }
 }
 
+/* High-contrast Print button accent (readable in idle & hover on Dark and Light themes) */
+.btn-print-accent {
+  background: rgba(212, 175, 55, 0.14) !important;
+  color: var(--text-gold-dark) !important;
+  border: 1px solid var(--text-gold-dark) !important;
+  font-weight: 700 !important;
+}
+
+.btn-print-accent:hover {
+  background: var(--text-gold-dark) !important;
+  color: #111111 !important;
+  border-color: var(--text-gold-dark) !important;
+}
+
+body.light-mode .btn-print-accent:hover {
+  color: #ffffff !important;
+}
+
+/* Native Print Stage — hidden on screen, sole printed output in OS Print Dialog */
+#native-print-stage {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.print-stage-active > *:not(#native-print-stage) {
+    display: none !important;
+  }
+
+  body.print-stage-active #native-print-stage {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  #native-print-stage .print-memo-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 19pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin: 0 0 10px 0;
+    color: #000000;
+  }
+
+  #native-print-stage .print-memo-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 20px;
+    font-size: 9.5pt;
+    margin-bottom: 12px;
+    color: #111111;
+  }
+
+  #native-print-stage table.print-memo-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #native-print-stage table.print-memo-table thead {
+    display: table-header-group;
+  }
+
+  #native-print-stage table.print-memo-table th {
+    text-align: left;
+    font-weight: 700;
+    padding: 6px 4px;
+    border-top: 1px solid #999999;
+    border-bottom: 1px solid #999999;
+    color: #222222;
+    white-space: nowrap;
+  }
+
+  #native-print-stage table.print-memo-table th.num,
+  #native-print-stage table.print-memo-table td.num {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  #native-print-stage table.print-memo-table tbody tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #native-print-stage table.print-memo-table td {
+    padding: 7px 4px;
+    border-bottom: 1px solid #e5e5e5;
+    vertical-align: top;
+    color: #000000;
+  }
+
+  #native-print-stage table.print-memo-table tfoot td {
+    padding: 7px 4px;
+    border-top: 1.5px solid #444444;
+    border-bottom: 1.5px solid #444444;
+    font-weight: 700;
+    color: #000000;
+  }
+
+  #native-print-stage .print-memo-thumb {
+    width: 36px;
+    height: 32px;
+    object-fit: cover;
+    border: 1px solid #dddddd;
+    border-radius: 2px;
+    margin-top: 4px;
+    display: block;
+  }
+
+  #native-print-stage .print-memo-sub {
+    font-size: 7.5pt;
+    color: #555555;
+    margin-top: 2px;
+  }
+
+  #native-print-stage .print-memo-notes {
+    margin-top: 12px;
+    font-size: 9pt;
+    color: #222222;
+    white-space: pre-wrap;
+  }
+}
+
 
 
 

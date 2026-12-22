@@ -1108,6 +1108,38 @@
       }
     },
 
+    // Native OS Print Dialog (Tauri WebviewWindow::print)
+    printCurrentWindow: async () => {
+      const core = getTauriCore();
+      if (!core) return false;
+      try {
+        return await core.invoke('print_current_window');
+      } catch (e) {
+        console.warn("printCurrentWindow IPC failed:", e);
+        return false;
+      }
+    },
+
+    // Native PDF print/viewer launch (writes temp PDF and opens in Preview / system PDF viewer)
+    printPdfFile: async (base64Data, filename) => {
+      const isMobile = window.isMobilePlatform() || isCapacitor();
+      if (isMobile) {
+        return await window.electronAPI.savePdfFile(base64Data, "MOBILE_SHARE_PATH:" + (filename || 'report.pdf'));
+      }
+      const core = getTauriCore();
+      if (!core) return false;
+      try {
+        return await safeInvoke('print_pdf_file', {
+          base64_data: base64Data,
+          base64Data,
+          filename: filename || 'report.pdf'
+        }, 15000);
+      } catch (e) {
+        console.warn("printPdfFile IPC failed:", e);
+        return false;
+      }
+    },
+
     // Excel (.xlsx) file saver
     saveXlsxFile: async (base64Data, path) => {
       const isMobile = window.isMobilePlatform() || isCapacitor();

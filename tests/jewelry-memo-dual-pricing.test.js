@@ -445,5 +445,35 @@ test('Jewelry Memo Dual Pricing Mode (Separate Price vs % Markup on All Items)',
     assert.ok(printedTexts.includes('22.494 g'), 'Total gross weight should print');
     assert.ok(printedTexts.includes('15.350 g'), 'Total net weight should print');
     assert.ok(printedTexts.includes('4.56 ct'), 'Total diamond weight should print');
+
+    // Verify native HTML print stage markup & buildPrintableMemoHtml for reliable OS window.print()
+    assert.ok(htmlCode.includes('id="native-print-stage"'), 'index.html must include #native-print-stage');
+    const printableHtml = JewelryMemoController.buildPrintableMemoHtml({
+      id: 'memo_spec_1',
+      memoNumber: 'JM-012',
+      personName: 'Abhishek Lodha',
+      brokerName: 'Vinamra',
+      date: '2026-12-22',
+      status: 'open',
+      totalValue: 674883,
+      items: [
+        { itemId: 'p1', sku: 'EAR-01', name: 'Emd Cab & Dia Earrings', category: 'Earrings', sellingPrice: 438645, status: 'open' },
+        { itemId: 'p2', sku: 'EAR-03', name: 'Snowflake Earring', category: 'Earrings', sellingPrice: 236238, status: 'open' }
+      ]
+    });
+    assert.ok(printableHtml.includes('16.180 g'));
+    assert.ok(printableHtml.includes('9.492 g'));
+    assert.ok(printableHtml.includes('2.28 ct'));
+    assert.ok(printableHtml.includes('31.16 ct'));
+    assert.ok(printableHtml.includes('Emerald'));
+    assert.ok(printableHtml.includes('TOTAL (2 pcs)'));
+
+    // Verify native Tauri Rust print commands and tauri-shim bridge exist for macOS WKWebView
+    const rustCode = fs.readFileSync(path.join(__dirname, '../src-tauri/src/lib.rs'), 'utf8');
+    const shimCode = fs.readFileSync(path.join(__dirname, '../renderer/js/tauri-shim.js'), 'utf8');
+    assert.ok(rustCode.includes('fn print_current_window'), 'Rust backend must define print_current_window');
+    assert.ok(rustCode.includes('async fn print_pdf_file'), 'Rust backend must define print_pdf_file');
+    assert.ok(shimCode.includes('printCurrentWindow:'), 'tauri-shim must expose printCurrentWindow');
+    assert.ok(shimCode.includes('printPdfFile:'), 'tauri-shim must expose printPdfFile');
   });
 });

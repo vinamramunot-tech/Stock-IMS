@@ -2584,16 +2584,148 @@ const JewelryMemoController = {
     if (window.JewelrySalesController) window.JewelrySalesController.activePdfDocument = null;
 
     this.activePdfDocument = doc;
+    this.activeMemoForPrint = memo;
     const safeMemoNo = String((memo && memo.memoNumber) || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
     this.activePdfFilename = `jewelry_memo_${safeMemoNo}_${new Date().toISOString().split('T')[0]}.pdf`;
     if (window.UI) window.UI.activePdfDocument = doc;
 
     const iframe = document.getElementById('print-preview-iframe');
     if (iframe) {
-      iframe.src = doc.output('datauristring');
+      if (this._activePreviewBlobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(this._activePreviewBlobUrl); } catch (_) {}
+        this._activePreviewBlobUrl = null;
+      }
+      let previewSrc = '';
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof doc.output === 'function') {
+        try {
+          const blob = doc.output('blob');
+          if (blob) {
+            this._activePreviewBlobUrl = URL.createObjectURL(blob);
+            previewSrc = this._activePreviewBlobUrl;
+          }
+        } catch (_) {}
+      }
+      iframe.src = previewSrc || doc.output('datauristring');
+    }
+    const btnPrintNow = document.getElementById('btn-print-preview-now');
+    if (btnPrintNow && window.EmeraldController && typeof window.EmeraldController.handlePrintPreviewNow === 'function') {
+      btnPrintNow.onclick = () => window.EmeraldController.handlePrintPreviewNow();
     }
     UI.closeModal('modal-jewelry-memo-detail');
     UI.openModal('modal-print-preview');
+  },
+
+  /**
+   * Builds a crisp HTML version of the Jewelry Memo Receipt for native OS window.print()
+   * so Print works reliably across macOS WKWebView (Tauri), Safari, Chrome, and Edge.
+   */
+  buildPrintableMemoHtml(memo) {
+    if (!memo) return '';
+    const esc = (s) => (window.UI && typeof UI.escapeHtml === 'function')
+      ? UI.escapeHtml(String(s ?? ''))
+      : String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    let dateFmt = '—';
+    if (memo.date) {
+      const d = new Date(memo.date.includes('T') ? memo.date : memo.date + 'T00:00:00');
+      if (!isNaN(d.getTime())) dateFmt = d.toLocaleDateString('en-IN');
+    }
+
+    const itemsList = memo.items || [];
+    let totalGross = 0;
+    let totalNet = 0;
+    let totalDiamond = 0;
+    let totalOtherStones = 0;
+    let computedTotalVal = 0;
+
+    const rowsHtml = itemsList.map(item => {
+      const mainItem = DBManager.getItems().find(i =>
+        (item.itemId && i.id === item.itemId) ||
+        (item.sku && i.sku && i.sku.trim().toLowerCase() === String(item.sku).trim().toLowerCase())
+      );
+      const specs = this.getMemoItemSpecs(item, mainItem);
+      const imgSrc = item.image || (mainItem ? mainItem.image : null);
+      const hasImg = imgSrc && typeof imgSrc === 'string' && (imgSrc.startsWith('data:image/') || imgSrc.startsWith('http'));
+
+      const sku = item.sku || mainItem?.sku || '—';
+      const name = item.name || mainItem?.name || 'Unnamed Piece';
+      const category = item.category || mainItem?.category || 'Jewelry';
+      const price = Number(item.sellingPrice !== undefined ? item.sellingPrice : (mainItem?.sellingPrice || 0));
+      const statusLabel = ({ open: 'ON MEMO', sold: 'SOLD', returned: 'RETURNED' }[String(item.status || 'open').toLowerCase()] || String(item.status || 'ON MEMO').toUpperCase());
+
+      totalGross += specs.grossWeight;
+      totalNet += specs.netWeight;
+      totalDiamond += specs.diamondWeight;
+      totalOtherStones += specs.otherStonesWeight;
+      computedTotalVal += price;
+
+      const metaLine = [category, specs.metalPurity].filter(Boolean).join(' | ');
+      const stonesLine = specs.otherStoneTypes ? `Stones: ${specs.otherStoneTypes}` : '';
+
+      return `
+        <tr>
+          <td>
+            <strong>${esc(sku)}</strong>
+            <div class="print-memo-sub">${esc(statusLabel)}</div>
+            ${hasImg ? `<img src="${imgSrc}" alt="${esc(name)}" class="print-memo-thumb">` : ''}
+          </td>
+          <td>
+            <strong>${esc(name)}</strong>
+            ${metaLine ? `<div class="print-memo-sub">${esc(metaLine)}</div>` : ''}
+            ${stonesLine ? `<div class="print-memo-sub">${esc(stonesLine)}</div>` : ''}
+          </td>
+          <td class="num">${specs.grossWeight > 0 ? `${specs.grossWeight.toFixed(3)} g` : '—'}</td>
+          <td class="num">${specs.netWeight > 0 ? `${specs.netWeight.toFixed(3)} g` : '—'}</td>
+          <td class="num">${specs.diamondWeight > 0 ? `${specs.diamondWeight.toFixed(2)} ct` : '—'}</td>
+          <td class="num">${specs.otherStonesWeight > 0 ? `${specs.otherStonesWeight.toFixed(2)} ct` : '—'}</td>
+          <td class="num"><strong>Rs ${Math.round(price).toLocaleString('en-IN')}</strong></td>
+        </tr>
+      `;
+    }).join('');
+
+    const finalMemoTotal = Number(memo.totalValue) || computedTotalVal;
+    const notesHtml = memo.notes
+      ? `<div class="print-memo-notes"><strong>Notes:</strong> ${esc(memo.notes)}</div>`
+      : '';
+
+    return `
+      <div class="print-memo-doc">
+        <div class="print-memo-title">JEWEL VAULT - JEWELRY MEMO RECEIPT</div>
+        <div class="print-memo-meta">
+          <div><strong>Memo Number:</strong> ${esc(memo.memoNumber || '—')}</div>
+          <div><strong>Issue Date:</strong> ${esc(dateFmt)}</div>
+          <div><strong>Issued To:</strong> ${esc(memo.personName || memo.customerName || memo.issuedTo || '—')}</div>
+          <div><strong>Status:</strong> ${memo.status === 'open' ? 'ON MEMO' : 'CLOSED'}</div>
+          <div><strong>Broker:</strong> ${esc(memo.brokerName || '—')}</div>
+          <div><strong>Total Pieces:</strong> ${itemsList.length}</div>
+        </div>
+        <table class="print-memo-table">
+          <thead>
+            <tr>
+              <th style="width:14%;">SKU / Status</th>
+              <th style="width:30%;">Item / Details</th>
+              <th class="num" style="width:11%;">Gross Wt</th>
+              <th class="num" style="width:11%;">Net Wt</th>
+              <th class="num" style="width:10%;">Diamond</th>
+              <th class="num" style="width:11%;">Other Stones</th>
+              <th class="num" style="width:13%;">Price (INR)</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">TOTAL (${itemsList.length} ${itemsList.length === 1 ? 'pc' : 'pcs'})</td>
+              <td class="num">${totalGross > 0 ? `${totalGross.toFixed(3)} g` : '—'}</td>
+              <td class="num">${totalNet > 0 ? `${totalNet.toFixed(3)} g` : '—'}</td>
+              <td class="num">${totalDiamond > 0 ? `${totalDiamond.toFixed(2)} ct` : '—'}</td>
+              <td class="num">${totalOtherStones > 0 ? `${totalOtherStones.toFixed(2)} ct` : '—'}</td>
+              <td class="num">Rs ${Math.round(finalMemoTotal).toLocaleString('en-IN')}</td>
+            </tr>
+          </tfoot>
+        </table>
+        ${notesHtml}
+      </div>
+    `;
   },
 
   /**

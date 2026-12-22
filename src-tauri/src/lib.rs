@@ -1002,6 +1002,66 @@ async fn save_pdf_file(base64_data: String, path: String) -> Result<bool, String
     .map_err(|e| format!("Task join error: {:?}", e))?
 }
 
+#[tauri::command]
+fn print_current_window(window: tauri::WebviewWindow) -> Result<bool, String> {
+    window.print().map_err(|e| format!("Native window print failed: {:?}", e))?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn print_pdf_file(base64_data: String, filename: String) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        use base64::{Engine as _, engine::general_purpose};
+        let clean = base64_data.split(',').last().unwrap_or(&base64_data);
+        let buffer = general_purpose::STANDARD.decode(clean)
+            .map_err(|e| format!("Failed to decode PDF base64: {:?}", e))?;
+
+        let safe_name: String = filename
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+            .collect();
+        let final_name = if safe_name.is_empty() {
+            "jewel_vault_print.pdf".to_string()
+        } else if safe_name.to_lowercase().ends_with(".pdf") {
+            safe_name
+        } else {
+            format!("{}.pdf", safe_name)
+        };
+
+        let tmp_path = std::env::temp_dir().join(final_name);
+        std::fs::write(&tmp_path, buffer)
+            .map_err(|e| format!("Failed to write temp PDF: {:?}", e))?;
+
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open")
+                .args(["-a", "Preview", &tmp_path.to_string_lossy()])
+                .spawn()
+                .map_err(|e| format!("Failed to open PDF in Preview: {:?}", e))?;
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", &tmp_path.to_string_lossy()])
+                .spawn()
+                .map_err(|e| format!("Failed to open PDF viewer: {:?}", e))?;
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(&tmp_path)
+                .spawn()
+                .map_err(|e| format!("Failed to open PDF viewer: {:?}", e))?;
+        }
+
+        Ok::<bool, String>(true)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {:?}", e))?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1033,6 +1093,8 @@ pub fn run() {
             import_db_file,
             save_file_dialog,
             save_pdf_file,
+            print_current_window,
+            print_pdf_file,
             convert_heic_to_jpeg,
             native_confirm,
             native_alert,
